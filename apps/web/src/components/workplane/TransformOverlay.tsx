@@ -1,8 +1,11 @@
 import { useRef, type CSSProperties } from "react";
+import { Lock } from "lucide-react";
 import { t } from "@/lib/i18n";
 import * as THREE from "three";
 import {
   measureKeyForHandle,
+  ROTATION_WHEEL_SHIFT_SNAP_DEGREES,
+  ROTATION_WHEEL_SNAP_DEGREES,
   type TransformOverlayProps,
   type TransformOverlayState,
 } from "@/components/workplane/transformOverlayTypes";
@@ -14,6 +17,7 @@ export {
   isPointInsideTransformBounds,
   measureKeyForHandle,
   normalizedRotationPlaneBasis,
+  rotateHandleArrow,
   rotationPlaneDirectionSign,
   transformBoundsIntersectClipVolume,
   transformOverlayScreenPoint,
@@ -38,6 +42,9 @@ export {
 import { selectWholeValue } from "@/lib/numberField";
 import { visibleWorkArea, type VisibleWorkArea } from "@/lib/visibleWorkArea";
 
+/** Below this many screen pixels across, the handles of a touch screen lose their wide catch zone (#574). */
+const SMALL_BODY_SCREEN_PX = 80;
+
 /** A figure's place, pulled in so the whole box of it stays inside the visible area. */
 function overlayPoint(area: VisibleWorkArea, x: number, y: number): CSSProperties {
   const halfWidth = 40;
@@ -57,6 +64,7 @@ export function TransformOverlay({
   editingRotation,
   rotationReadout,
   angleBadge = null,
+  locked = false,
   showRotationWheel,
   hideSelectionChrome,
   hideDimensionMarks,
@@ -78,6 +86,7 @@ export function TransformOverlay({
   onCancelCornerEdit,
   onEditingDimensionChange,
   onCommitDimensionEdit,
+  onTabDimensionEdit,
   onCancelDimensionEdit,
   onBeginRotationEdit,
   onEditingRotationChange,
@@ -91,18 +100,23 @@ export function TransformOverlay({
   const keepVisible = visibleWorkArea(rootRef.current, box.width, box.height);
   const marks = measureKey
     ? (box.dimensions[measureKey] ?? [])
-    : box.alwaysVisibleDimensionKeys.flatMap((key) => box.dimensions[key] ?? []);
+    : box.alwaysVisibleDimensionKeys.flatMap((key) => (box.dimensions[key] ?? []).filter((mark) => !mark.labelOnly));
   const visibleMarks = (hideDimensionMarks ? [] : marks).filter((mark) => mark.key !== editingDimension?.key && !editingCorner?.entries.some((entry) => entry.key === mark.key));
   const handleMeasureKey = (handle: TransformOverlayState["handles"][number]) => measureKeyForHandle(handle.kind, handle.key, box);
-  const protractorTicks = Array.from({ length: 16 }, (_, index) => {
-    const degrees = index * 22.5 - 90;
+  // A tick for every step the turn snaps to: 22.5°, and 11.25° while Shift is held inside the wheel.
+  const tickStep = rotationReadout?.fine ? ROTATION_WHEEL_SHIFT_SNAP_DEGREES : ROTATION_WHEEL_SNAP_DEGREES;
+  const protractorTicks = Array.from({ length: Math.round(360 / tickStep) }, (_, index) => {
+    const tickDegrees = index * tickStep;
+    const degrees = tickDegrees - 90;
     const radians = THREE.MathUtils.degToRad(degrees);
-    const major = index % 2 === 0;
+    const major = tickDegrees % 45 === 0;
+    const fine = tickDegrees % ROTATION_WHEEL_SNAP_DEGREES !== 0;
     const outer = 94;
-    const inner = major ? 80 : 86;
+    const inner = major ? 80 : fine ? 90 : 86;
     return {
       key: `tick-${index}`,
       major,
+      fine,
       x1: Math.cos(radians) * inner,
       y1: Math.sin(radians) * inner,
       x2: Math.cos(radians) * outer,
@@ -120,10 +134,19 @@ export function TransformOverlay({
   const pinnedWheel = pinnedRotationWheelView?.axis === rotationWheelAxis ? pinnedRotationWheelView : null;
   const plane = pinnedWheel?.plane ?? box.rotationPlanes[rotationWheelAxis];
   const wheel = pinnedWheel?.wheel ?? box.rotationWheels[rotationWheelAxis] ?? box.rotationWheel;
+  // A locked selection wears a lock beside the arrow that lifts it.
+  const liftHandle = locked ? box.handles.find((handle) => handle.kind === "lift") : undefined;
+  // A body that is small on the screen: the wide catch zone the handles have for a finger would cover all of it (#574).
+  const scaleHandles = box.handles.filter((handle) => handle.kind === "scale");
+  const smallOnScreen = scaleHandles.length > 0
+    && Math.max(
+      Math.max(...scaleHandles.map((handle) => handle.x)) - Math.min(...scaleHandles.map((handle) => handle.x)),
+      Math.max(...scaleHandles.map((handle) => handle.y)) - Math.min(...scaleHandles.map((handle) => handle.y)),
+    ) < SMALL_BODY_SCREEN_PX;
   return (
     <div
       ref={rootRef}
-      className={`transform-overlay ${hideSelectionChrome ? "hide-selection-chrome" : ""}`}
+      className={`transform-overlay ${hideSelectionChrome ? "hide-selection-chrome" : ""} ${locked ? "locked" : ""} ${smallOnScreen ? "small-body" : ""}`}
       onPointerDownCapture={(event) => {
         if (event.button === 1 || event.button === 2) {
           onHoverMeasure(null);
@@ -158,7 +181,7 @@ export function TransformOverlay({
             {protractorTicks.map((tick) => (
               <line
                 key={tick.key}
-                className={tick.major ? "rotation-tick major" : "rotation-tick"}
+                className={tick.major ? "rotation-tick major" : tick.fine ? "rotation-tick fine" : "rotation-tick"}
                 x1={tick.x1}
                 y1={tick.y1}
                 x2={tick.x2}
@@ -182,7 +205,7 @@ export function TransformOverlay({
         {box.guides.map((line, index) => (
           <line key={`guide-${index}`} x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} />
         ))}
-        {visibleMarks.map((mark) => (
+        {visibleMarks.filter((mark) => !mark.labelOnly).map((mark) => (
           <g key={mark.key} className="dimension-mark">
             <line className="dimension-extension" x1={mark.e1x1} y1={mark.e1y1} x2={mark.e1x2} y2={mark.e1y2} />
             <line className="dimension-extension" x1={mark.e2x1} y1={mark.e2y1} x2={mark.e2x2} y2={mark.e2y2} />
@@ -196,6 +219,7 @@ export function TransformOverlay({
           className="dimension-label"
           type="button"
           style={overlayPoint(keepVisible, mark.labelX, mark.labelY)}
+          disabled={locked}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onBeginDimensionEdit(mark)}
         >
@@ -212,13 +236,17 @@ export function TransformOverlay({
           onPointerDown={(event) => event.stopPropagation()}
           onFocus={(event) => selectWholeValue(event.currentTarget)}
           onChange={(event) => onEditingDimensionChange(event.target.value)}
-          onBlur={onCommitDimensionEdit}
+          onBlur={() => onCommitDimensionEdit()}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
-              onCommitDimensionEdit();
+              onCommitDimensionEdit(event.altKey);
             }
             if (event.key === "Escape") {
               onCancelDimensionEdit();
+            }
+            if (event.key === "Tab") {
+              event.preventDefault();
+              onTabDimensionEdit(event.shiftKey);
             }
           }}
         />
@@ -242,7 +270,7 @@ export function TransformOverlay({
             onCommitCornerEdit();
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter") onCommitCornerEdit();
+            if (event.key === "Enter") onCommitCornerEdit(event.altKey);
             if (event.key === "Escape") onCancelCornerEdit();
           }}
         />
@@ -278,7 +306,7 @@ export function TransformOverlay({
             "--overlay-y": `${handle.y}px`,
             "--transform-handle-angle": `${handle.angle ?? 0}deg`,
           } as CSSProperties}
-          title={handle.title}
+          title={locked ? t("status.objectLocked") : handle.title}
           onPointerEnter={(event) => {
             if ((event.buttons & 4) !== 0) {
               onHoverMeasure(null);
@@ -288,7 +316,7 @@ export function TransformOverlay({
           }}
           onPointerLeave={() => onHoverMeasure(null)}
           onPointerDown={(event) => {
-            if (event.button !== 0) {
+            if (event.button !== 0 || locked) {
               return;
             }
             onPinMeasure(handleMeasureKey(handle));
@@ -298,7 +326,9 @@ export function TransformOverlay({
           onPointerUp={onFinishTransform}
           onPointerCancel={onFinishTransform}
           onClick={(event) => {
-            if (handle.kind === "lift") {
+            if (locked) {
+              event.stopPropagation();
+            } else if (handle.kind === "lift") {
               event.stopPropagation();
               onBeginLiftEdit(handle.key, handle.x + 42, handle.y - 32);
             } else if (handle.kind === "scale" && handle.className.startsWith("corner")) {
@@ -315,14 +345,10 @@ export function TransformOverlay({
           style={{
             "--overlay-x": `${handle.x}px`,
             "--overlay-y": `${handle.y}px`,
-            "--rotate-plane-a": handle.plane.a,
-            "--rotate-plane-b": handle.plane.b,
-            "--rotate-plane-c": handle.plane.c,
-            "--rotate-plane-d": handle.plane.d,
           } as CSSProperties}
-          title={t("transform.rotateHandle")}
+          title={locked ? t("status.objectLocked") : t("transform.rotateHandle")}
           onPointerDown={(event) => {
-            if (event.button === 0) {
+            if (event.button === 0 && !locked) {
               onBeginTransform("rotate", handle.key, event);
             }
           }}
@@ -331,16 +357,28 @@ export function TransformOverlay({
           onPointerCancel={onFinishTransform}
           onClick={(event) => {
             event.stopPropagation();
-            onBeginRotationEdit(handle.key, handle.x + 34, handle.y - 28);
+            if (!locked) {
+              onBeginRotationEdit(handle.key, handle.x + 34, handle.y - 28);
+            }
           }}
         >
           <span className="rotate-handle-icon" aria-hidden="true">
-            <svg viewBox="0 0 150 150" focusable="false">
-              <path d="m145.4 67.6-12.1 7.7c-6.6-10.8-22.1-27.4-43.6-31.5-3.7-0.7-8-1.3-14.1-1.3-21.5 0-41.5 9.8-55.1 28.9l-3.3 4.1-12.4-7.9c-1.3-0.7-3 0.1-2.9 1.8l1.1 36.1c0.3 1.7 2 2.5 3.1 1.7l30.2-17.6c1.4-0.6 1.4-2.9 0-3.5l-12.1-6.7c9.7-14.8 26.4-28.5 51.2-28.6 20.5-0.1 37.4 9.8 50.7 28.6l-12 6.5c-1.6 0.6-1.5 3.3 0 3.8l30.2 17.4c1.4 0.7 3 0 3-1.7l0.8-36c0-1.5-1.5-2.6-2.7-1.8z" />
+            <svg viewBox="-15 -15 30 30" focusable="false">
+              <path className="rotate-arrow-arc" d={handle.arc} />
+              <path className="rotate-arrow-heads" d={handle.heads} />
             </svg>
           </span>
         </button>
       ))}
+      {liftHandle ? (
+        <span
+          className="transform-lock-badge"
+          title={t("status.objectLocked")}
+          style={{ "--overlay-x": `${liftHandle.x + 18}px`, "--overlay-y": `${liftHandle.y}px` } as CSSProperties}
+        >
+          <Lock size={12} strokeWidth={2.4} aria-hidden="true" />
+        </span>
+      ) : null}
       {box.pivotMarker ? (
         <span
           className={`rotation-pivot-marker ${onBeginPivotDrag ? "draggable" : ""}`}

@@ -1,0 +1,42 @@
+name: Publish minimalayerling desktop release
+
+on:
+  push:
+    tags:
+      - "minimalayerling-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build, sign, and publish the desktop update
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          MINIMALAYERLING_UPDATER_PUBKEY: ${{ vars.MINIMALAYERLING_UPDATER_PUBKEY }}
+          MINIMALAYERLING_UPDATE_ENDPOINT: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: minimalayerling ${{ github.ref_name }}
+          releaseBody: "Built from the current minimalayerling source and signed for desktop updates."
+          releaseDraft: false
+          prerelease: false
+          args: --config src-tauri/tauri.release.conf.json

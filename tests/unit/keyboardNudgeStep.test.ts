@@ -3,6 +3,7 @@ import {
   BRICK_SNAP_STEP,
   KEYBOARD_NUDGE_COARSE_FACTOR,
   KEYBOARD_NUDGE_FALLBACK_STEP,
+  keyboardNudgeCoarseFactor,
   keyboardNudgeStep,
   snapGridStep,
 } from "@/lib/workplaneSettings";
@@ -33,9 +34,12 @@ describe("keyboard nudge step", () => {
     }
   });
 
-  it("keeps the old millimetre when the grid is off", () => {
+  it("takes fine steps when the grid is off", () => {
+    // 0.01 mm for an arrow (#370), and Shift five times that, or ten times with the darker line every 10.
+    expect(KEYBOARD_NUDGE_FALLBACK_STEP).toBe(0.01);
     expect(keyboardNudgeStep("Off", false)).toBe(KEYBOARD_NUDGE_FALLBACK_STEP);
-    expect(keyboardNudgeStep("Off", true)).toBe(KEYBOARD_NUDGE_FALLBACK_STEP * KEYBOARD_NUDGE_COARSE_FACTOR);
+    expect(keyboardNudgeStep("Off", true)).toBeCloseTo(0.05, 10);
+    expect(keyboardNudgeStep("Off", true, 10)).toBeCloseTo(0.1, 10);
   });
 
   it("matches the previous behaviour at the default grid", () => {
@@ -76,5 +80,23 @@ describe("keyboard nudge step", () => {
       position += step;
     }
     expect(position % snapGridStep("5.0 mm")).toBeCloseTo(0, 10);
+  });
+});
+
+describe("Shift nudge follows the darker grid line (#222)", () => {
+  it("takes 5 steps by default, as before, and 10 when the darker line is every 10", () => {
+    expect(keyboardNudgeCoarseFactor({ units: "Metric", gridMajorInterval: 5 })).toBe(5);
+    expect(keyboardNudgeCoarseFactor({ units: "Metric", gridMajorInterval: 10 })).toBe(10);
+    expect(keyboardNudgeStep("1.0 mm", true, 10)).toBe(10);
+    expect(keyboardNudgeStep("0.5 mm", true, 10)).toBe(5);
+    expect(keyboardNudgeStep("1.0 mm", false, 10)).toBe(1);
+  });
+
+  it("keeps 5 in inches, where the setting is not offered", () => {
+    expect(keyboardNudgeCoarseFactor({ units: "Imperial", gridMajorInterval: 10 })).toBe(5);
+  });
+
+  it("falls back to the factor of 5 without a factor", () => {
+    expect(keyboardNudgeStep("1.0 mm", true)).toBe(5);
   });
 });

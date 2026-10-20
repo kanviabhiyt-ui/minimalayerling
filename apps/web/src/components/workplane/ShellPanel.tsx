@@ -3,7 +3,7 @@
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { MovableToolPanel } from "@/components/workplane/MovableToolPanel";
 import { Check, LoaderCircle, X } from "lucide-react";
-import { EdgeModifierSlider } from "@/components/workplane/EdgeModifierPanel";
+import { EdgeFeatureHistory, EdgeModifierSlider, type EdgeHistoryOption } from "@/components/workplane/EdgeModifierPanel";
 import { cadModifierUserErrorMessage } from "@/lib/cadModifierRuntime";
 import { t } from "@/lib/i18n";
 import { useLanguage } from "@/lib/useLanguage";
@@ -13,6 +13,13 @@ import type { ShellEdges, ShellOpenings, WorkplaneWorkspaceSettings } from "@/ty
 const SHELL_EDGES: readonly ShellEdges[] = ["round", "sharp"];
 const MIN_WALL = MIN_SHELL_WALL;
 const WALL_STEP = 0.1;
+
+/** The panel's error in words; a wall that is too thick on a box with rounded top and bottom edges says why (#401). */
+function shellErrorMessage(error: string, roundedEdgesHint?: boolean) {
+  const message = cadModifierUserErrorMessage(error);
+  if (roundedEdgesHint && message === t("shell.errorTooThick")) return `${message} ${t("shell.errorRoundedEdges")}`;
+  return message;
+}
 
 /**
  * Hollowing a body: one wall thickness and which side stays open. The walls
@@ -27,6 +34,12 @@ export function ShellPanel({
   workspace,
   busy,
   error,
+  roundedEdgesHint,
+  appliedFeatureCount,
+  reversibleFeatureCount,
+  historyOptions,
+  onRemoveFeature,
+  onEditFeature,
   onThicknessChange,
   onOpeningsChange,
   onEdgesChange,
@@ -41,6 +54,14 @@ export function ShellPanel({
   workspace: WorkplaneWorkspaceSettings;
   busy: boolean;
   error: string | null;
+  /** A rounded box with rounded top and bottom edges: a wall that is too thick has that as its reason (#401). */
+  roundedEdgesHint?: boolean;
+  /** The treatments the body already has, to revert or edit (#237). */
+  appliedFeatureCount: number;
+  reversibleFeatureCount: number;
+  historyOptions: EdgeHistoryOption[];
+  onRemoveFeature: (id: string) => void;
+  onEditFeature?: (id: string) => void;
   onThicknessChange: (value: number) => void;
   onOpeningsChange: (value: ShellOpenings) => void;
   onEdgesChange: (value: ShellEdges) => void;
@@ -68,6 +89,14 @@ export function ShellPanel({
         <strong>{targetName}</strong>
         <span>{t("shell.help")}</span>
       </div>
+
+      <EdgeFeatureHistory
+        appliedFeatureCount={appliedFeatureCount}
+        reversibleFeatureCount={reversibleFeatureCount}
+        historyOptions={historyOptions}
+        onRemoveFeature={onRemoveFeature}
+        onEditFeature={onEditFeature}
+      />
 
       <EdgeModifierSlider
         label={t("shell.wall")}
@@ -121,9 +150,10 @@ export function ShellPanel({
             </button>
           ))}
         </div>
+        <span className="shell-openings-summary">{t("shell.edgesHint")}</span>
       </div>
 
-      {error ? <div className="edge-modifier-error" role="alert">{cadModifierUserErrorMessage(error)}</div> : null}
+      {error ? <div className="edge-modifier-error" role="alert">{shellErrorMessage(error, roundedEdgesHint)}</div> : null}
       <div className="edge-modifier-footer">
         <button type="button" className="secondary" onClick={onCancel}>{t("common.cancel")}</button>
         <button type="button" className="primary" disabled={busy} onClick={onApply}>

@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Download, FilePlus2, LoaderCircle, X } from "lucide-react";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { ArchiveRestore, ChevronLeft, ChevronRight, CornerLeftUp, Download, FilePlus2, FolderOpen, LoaderCircle, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
+import type { HistoryStepDescription } from "@/lib/historyStepDescription";
 import { t } from "@/lib/i18n";
 import { useLanguage } from "@/lib/useLanguage";
 import { useMovablePanel, type MovablePanelOptions } from "@/lib/useMovablePanel";
@@ -55,11 +56,20 @@ export function HistoryViewOverlay({
   liveIndex,
   recordedAt,
   objectCount,
+  lastStep,
+  nextStep,
   creating,
   canCreateProject,
+  pickedCount,
+  onBringBack,
+  openGroups,
+  canOpenGroup,
+  onOpenGroup,
+  onBackOut,
   onIndexChange,
   onExport,
   onCreateProject,
+  onDeleteHistory,
   onClose,
 }: {
   /** Der gezeigte Stand, 0 ist der aelteste. */
@@ -69,22 +79,43 @@ export function HistoryViewOverlay({
   liveIndex: number;
   recordedAt?: number;
   objectCount: number;
+  /** What the left arrow would undo: the step that led to the state shown; null at the oldest state. */
+  lastStep: HistoryStepDescription | null;
+  /** What the right arrow would redo: the step after the state shown; null at the newest state. */
+  nextStep: HistoryStepDescription | null;
   creating: boolean;
   canCreateProject: boolean;
+  /** How many objects of the shown state are picked to bring back. */
+  pickedCount: number;
+  /** Adds copies of the picked objects to the design, as they were in this state. */
+  onBringBack: () => void;
+  /** The names of the groups opened to look inside, outermost first. */
+  openGroups: string[];
+  /** Whether exactly one group is picked, which Open group opens. */
+  canOpenGroup: boolean;
+  /** Lays out the parts of the picked group to pick from; nothing changes. */
+  onOpenGroup: () => void;
+  /** Closes the innermost open group again. */
+  onBackOut: () => void;
   onIndexChange: (index: number) => void;
   onExport: () => void;
   onCreateProject: () => void;
+  /** Wirft den ganzen Verlauf weg; der Entwurf behaelt seinen jetzigen Stand (#246). */
+  onDeleteHistory: () => void;
   onClose: () => void;
 }) {
   const language = useLanguage();
   const movable = useMovablePanel<HTMLElement>("layerling.editor.historyViewPosition", HISTORY_BAR);
   const sliderRef = useRef<HTMLInputElement>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   useEffect(() => {
     sliderRef.current?.focus({ preventScroll: true });
   }, []);
   const max = Math.max(0, count - 1);
   const position = max > 0 ? `${(index / max) * 100}%` : "100%";
   const time = formatHistoryStateTime(recordedAt, language);
+  const lastText = lastStep ? t(lastStep.key, lastStep.values) : t("historyView.lastStepNone");
+  const nextText = nextStep ? t(nextStep.key, nextStep.values) : t("historyView.nextStepNone");
   const distance = index - liveIndex;
   const relation = distance === 0
     ? t("historyView.atCurrent")
@@ -107,6 +138,11 @@ export function HistoryViewOverlay({
           event.preventDefault();
           event.stopPropagation();
           onClose();
+        } else if (event.key.toLowerCase() === "e" && !event.ctrlKey && !event.metaKey && !event.altKey && canOpenGroup) {
+          // E opens the selected group, as in the design.
+          event.preventDefault();
+          event.stopPropagation();
+          onOpenGroup();
         }
       }}
     >
@@ -143,6 +179,19 @@ export function HistoryViewOverlay({
         </button>
       </div>
 
+      <div className="history-view-steps" data-testid="history-view-steps">
+        <span className={`history-view-step last ${lastStep ? "" : "none"}`} title={lastText}>
+          <ChevronLeft size={14} aria-hidden="true" />
+          <span className="history-view-step-label">{t("historyView.lastStep")}:</span>
+          <span className="history-view-step-text" data-testid="history-view-last-step">{lastText}</span>
+        </span>
+        <span className={`history-view-step next ${nextStep ? "" : "none"}`} title={nextText}>
+          <span className="history-view-step-label">{t("historyView.nextStep")}:</span>
+          <span className="history-view-step-text" data-testid="history-view-next-step">{nextText}</span>
+          <ChevronRight size={14} aria-hidden="true" />
+        </span>
+      </div>
+
       <div className="history-view-state">
         <strong>{t("historyView.position", { index: index + 1, count })}</strong>
         <span className="history-view-facts">
@@ -152,7 +201,46 @@ export function HistoryViewOverlay({
         </span>
       </div>
 
+      {openGroups.length ? (
+        <div className="history-view-inside" data-testid="history-view-inside">
+          <FolderOpen size={16} aria-hidden="true" />
+          <span>{t("historyView.inside", { path: openGroups.join(" › ") })}</span>
+          <button type="button" className="secondary" title={t("historyView.backOutHint")} onClick={onBackOut}>
+            <CornerLeftUp size={16} aria-hidden="true" />
+            {t("historyView.backOut")}
+          </button>
+        </div>
+      ) : null}
+
+      {confirmingDelete ? (
+        <div className="history-view-confirm" role="alertdialog" aria-labelledby="history-delete-title" aria-describedby="history-delete-body">
+          <strong id="history-delete-title">{t("historyView.deleteTitle")}</strong>
+          <p id="history-delete-body">{t("historyView.deleteBody")}</p>
+          <div className="history-view-confirm-actions">
+            {/* Focused, so a stray Enter keeps the history. */}
+            <button type="button" className="secondary" autoFocus onClick={() => setConfirmingDelete(false)}>{t("common.cancel")}</button>
+            <button type="button" className="danger" onClick={onDeleteHistory}>
+              <Trash2 size={16} aria-hidden="true" />
+              {t("historyView.deleteConfirm")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="history-view-actions">
+        {/* Alone at the left, away from the buttons that take something along. */}
+        <button type="button" className="delete-history" disabled={confirmingDelete || count <= 1} title={count <= 1 ? t("historyView.deleteNothing") : t("historyView.deleteHint")} onClick={() => setConfirmingDelete(true)}>
+          <Trash2 size={16} aria-hidden="true" />
+          {t("historyView.delete")}
+        </button>
+        <button type="button" className="secondary" disabled={!canOpenGroup} title={canOpenGroup ? t("historyView.openGroupHint") : t("historyView.openGroupNothing")} data-testid="history-view-open-group" onClick={onOpenGroup}>
+          <FolderOpen size={16} aria-hidden="true" />
+          {t("historyView.openGroup")} (E)
+        </button>
+        <button type="button" className="secondary" disabled={pickedCount === 0} title={pickedCount === 0 ? t("historyView.bringBackNothing") : t("historyView.bringBackHint")} data-testid="history-view-bring-back" onClick={onBringBack}>
+          <ArchiveRestore size={16} aria-hidden="true" />
+          {pickedCount > 1 ? t("historyView.bringBackMany", { count: pickedCount }) : t("historyView.bringBack")}
+        </button>
         <button type="button" className="secondary" onClick={onExport}>
           <Download size={16} aria-hidden="true" />
           {t("historyView.export")}

@@ -1,4 +1,5 @@
-import type { OcctKernel, ShapeHandle } from "occt-wasm";
+import { loftEaseShare, LOFT_SMOOTH_SECTIONS } from "@/lib/loftEase";
+import { JoinType, type OcctKernel, type ShapeHandle } from "occt-wasm";
 import type { CadModifierProfileLoop, CadModifierProfilePart, CadModifierProfileSegment } from "@/lib/cadModifierTypes";
 
 /*
@@ -112,10 +113,10 @@ export function validateCadProfile(profile: CadModifierProfilePart) {
   if (profile.kind === "sweep") validateSweepPath(profile.path);
   if (profile.kind === "loft") {
     // The top has to be the bottom's partner piece for piece: the loft joins them in that order.
+    // A piece may face one of another kind - a side of a square a quarter of a circle (#188).
     const top = profile.topLoops ?? [];
     const sameShape = top.length === profile.loops.length && top.every((loop, index) => (
       loop.segments.length === profile.loops[index].segments.length
-      && loop.segments.every((segment, piece) => segment.kind === profile.loops[index].segments[piece].kind)
     ));
     if (!sameShape) throw new Error("The loft's top does not match its bottom");
     validateLoops({ ...profile, kind: "extrusion", loops: top });
@@ -455,20 +456,39 @@ function twistedLoftSolid(cad: OcctKernel, profile: CadModifierProfilePart, tole
   const twist = profile.twist ?? 0;
   const center = profile.twistCenter ?? { x: 0, z: 0 };
   const lean = profile.twistLean ?? { x: 0, z: 0 };
-  const sections = Math.max(2, Math.ceil(Math.abs(twist) / TWIST_SECTION_STEP) + 1);
+  const tilt = profile.tilt ?? { x: 0, z: 0 };
+  const turnSections = Math.max(2, Math.ceil(Math.max(Math.abs(twist), Math.abs(tilt.x), Math.abs(tilt.z)) / TWIST_SECTION_STEP) + 1);
+  const sections = (profile.smooth ?? 0) > 1e-9 ? Math.max(turnSections, LOFT_SMOOTH_SECTIONS) : turnSections;
   const solidOf = (index: number) => {
     const wires: ShapeHandle[] = [];
     for (let step = 0; step < sections; step += 1) {
       const t = step / (sections - 1);
-      const loop = mixLoops(profile.loops[index], top[index], t);
+      // A smooth transition (#271) mixes the two ends along an S-curve; the turn and the height stay even.
+      const share = loftEaseShare(t, profile.smooth ?? 0);
+      const loop = mixLoops(profile.loops[index], top[index], share);
       const angle = (twist * t * Math.PI) / 180;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       // The lean shifts the whole section, so the turn goes around the section's own middle, shifted with it.
-      const cx = center.x + lean.x * t;
-      const cz = center.z + lean.z * t;
-      // Turned about the vertical through (cx, cz), then lifted: x' = cx + (x - cx)cos - (z - cz)sin, z' = cz + (x - cx)sin + (z - cz)cos.
-      const matrix = [cos, 0, -sin, cx - cx * cos + cz * sin, 0, 1, 0, profile.height * t, sin, 0, cos, cz - cx * sin - cz * cos];
+      const cx = center.x + lean.x * share;
+      const cz = center.z + lean.z * share;
+      // Turned about the vertical through (cx, cz): x' = (x - cx)cos - (z - cz)sin, z' = (x - cx)sin + (z - cz)cos;
+      // then tilted about x (y = z sin a, z = z cos a) and about z (x = x cos b - y sin b, y = x sin b + y cos b);
+      // then put back on (cx, cz) and lifted - as loftGeometry's placeTurned draws it.
+      const a = (tilt.x * t * Math.PI) / 180;
+      const b = (tilt.z * t * Math.PI) / 180;
+      const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+      // Rows of the 3x3 turn applied to (x - cx, y, z - cz); y is 0 on a section.
+      const r = [
+        [cb * cos - sb * sa * sin, -sb * ca, -cb * sin - sb * sa * cos],
+        [sb * cos + cb * sa * sin, cb * ca, -sb * sin + cb * sa * cos],
+        [ca * sin, -sa, ca * cos],
+      ];
+      const matrix = [
+        r[0][0], r[0][1], r[0][2], cx - r[0][0] * cx - r[0][2] * cz,
+        r[1][0], r[1][1], r[1][2], profile.height * t - r[1][0] * cx - r[1][2] * cz,
+        r[2][0], r[2][1], r[2][2], cz - r[2][0] * cx - r[2][2] * cz,
+      ];
       wires.push(cad.transform(loopWire(cad, loop, tolerance), matrix));
     }
     const lofted = cad.loft(wires, true, false);
@@ -487,7 +507,9 @@ function twistedLoftSolid(cad: OcctKernel, profile: CadModifierProfilePart, tole
 
 function loftSolid(cad: OcctKernel, profile: CadModifierProfilePart, tolerance: number) {
   const top = profile.topLoops ?? [];
-  if (Math.abs(profile.twist ?? 0) > 1e-9) return twistedLoftSolid(cad, profile, tolerance);
+  if (Math.abs(profile.twist ?? 0) > 1e-9 || Math.abs(profile.tilt?.x ?? 0) > 1e-9 || Math.abs(profile.tilt?.z ?? 0) > 1e-9 || (profile.smooth ?? 0) > 1e-9) {
+    return twistedLoftSolid(cad, profile, tolerance);
+  }
   if ([...profile.loops, ...top].every((loop) => loop.segments.every((segment) => segment.kind === "line")) && sidesAreFlat(profile, tolerance)) {
     return flatLoftSolid(cad, profile, tolerance);
   }
@@ -548,8 +570,228 @@ function loftSolid(cad: OcctKernel, profile: CadModifierProfilePart, tolerance: 
   return solids[0];
 }
 
+/** Round corners. */
+const JOIN_ARC = JoinType.Arc;
+
+/**
+ * A flat face pushed up `height` from y = 0, whichever way round the kernel built the face: a face
+ * looking down makes an inside-out prism going up, which is pushed down and lifted back instead.
+ */
+function faceSolid(cad: OcctKernel, face: ShapeHandle, height: number) {
+  const up = cad.extrude(face, 0, height, 0);
+  if (cad.isValid(up) && cad.getVolume(up) > 0) return up;
+  return cad.translate(cad.extrude(face, 0, -height, 0), 0, height, 0);
+}
+
+/**
+ * The one face a shape the kernel made from moved outlines consists of, valid: such a result can
+ * come out with tiny overlaps that the kernel's own repair closes, which is kept only where it did
+ * not change the area. Throws when it is not one face, or stays invalid.
+ */
+function validFace(cad: OcctKernel, shape: ShapeHandle) {
+  const single = (candidate: ShapeHandle) => {
+    const faces = cad.isFace(candidate) ? [candidate] : cad.getSubShapes(candidate, "face");
+    return faces.length === 1 ? faces[0] : null;
+  };
+  const face = single(shape);
+  if (face && cad.isValid(face)) return face;
+  const area = cad.getSurfaceArea(shape);
+  const repaired = single(cad.fixShape(shape));
+  if (!repaired || !cad.isValid(repaired) || !(Math.abs(cad.getSurfaceArea(repaired) - area) <= 0.01 * area)) throw new Error("The moved outlines are not a valid face");
+  return repaired;
+}
+
+/**
+ * The faces an outline's offset encloses: `delta` out (wider) or in, whichever way round the kernel
+ * counts it. Moved out, `faces` is the one face and `pockets` the voids that close up inside it, as
+ * at the mouth of an "e"; moved in, `faces` has a face for each piece the outline falls into. Null
+ * when it comes back no wider (narrower) than the outline - an inward offset that has closed up, say.
+ */
+function offsetFaces(cad: OcctKernel, wire: ShapeHandle, delta: number, wider: boolean): { faces: ShapeHandle[]; pockets: ShapeHandle[] } | null {
+  const base = cad.makeFace(wire);
+  const baseArea = cad.getSurfaceArea(base);
+  const baseBox = cad.getBoundingBox(base);
+  for (const signed of [delta, -delta]) {
+    let pieces: Array<{ face: ShapeHandle; area: number }>;
+    try {
+      const moved = cad.offsetWire2D(wire, signed, JOIN_ARC);
+      const wires = cad.isWire(moved) ? [moved] : cad.getSubShapes(moved, "wire");
+      pieces = wires.map((piece) => {
+        const face = validFace(cad, cad.makeFace(piece));
+        return { face, area: cad.getSurfaceArea(face) };
+      }).sort((a, b) => b.area - a.area);
+    } catch {
+      continue;
+    }
+    if (!pieces.length) continue;
+    const faces = wider ? [pieces[0].face] : pieces.map((piece) => piece.face);
+    const pockets = wider ? pieces.slice(1).map((piece) => piece.face) : [];
+    const area = (wider ? pieces[0].area - pieces.slice(1).reduce((sum, piece) => sum + piece.area, 0) : pieces.reduce((sum, piece) => sum + piece.area, 0));
+    if (!(area > 1e-9) || (wider ? area <= baseArea : area >= baseArea)) continue;
+    // Moved in, it has to stay inside where it started.
+    const outside = !wider && faces.some((face) => {
+      const box = cad.getBoundingBox(face);
+      return box.xmin < baseBox.xmin - 1e-6 || box.xmax > baseBox.xmax + 1e-6 || box.zmin < baseBox.zmin - 1e-6 || box.zmax > baseBox.zmax + 1e-6;
+    });
+    if (outside) continue;
+    return { faces, pockets };
+  }
+  return null;
+}
+
+/** A turn smaller than this at the joint of two segments is a font's small kink, not a corner (3.5 degrees). */
+const SMOOTH_TURN = 0.061;
+
+/**
+ * An outline of a font with the small kinks at the joints of its curves taken out: where two
+ * segments meet at a turn of a few degrees at most, their end directions are made one (the curves'
+ * control points turned a little about the joint, a straight neighbour keeps its direction). A
+ * font draws many such joints - the kernel then puts a round corner of the offset's radius on each
+ * one when it moves the outline out, an edge a hundredth of a millimetre long that no fillet will
+ * go over. Straight lines stay as they are, corners too.
+ */
+function smoothedLoop(loop: CadModifierProfileLoop): CadModifierProfileLoop {
+  type Pt = { x: number; z: number };
+  // A quadratic curve's one control point serves both ends: as a cubic each end has its own.
+  let from: Pt = { x: loop.x, z: loop.z };
+  const segments = loop.segments.map((segment) => {
+    const start = from;
+    from = segment;
+    if (segment.kind !== "bezier") return { ...segment };
+    if (segment.controls.length !== 1) return { ...segment, controls: segment.controls.map((control) => ({ ...control })) };
+    const [control] = segment.controls;
+    const third = (a: Pt, b: Pt) => ({ x: a.x + (2 / 3) * (b.x - a.x), z: a.z + (2 / 3) * (b.z - a.z) });
+    return { ...segment, controls: [third(start, control), third({ x: segment.x, z: segment.z }, control)] };
+  });
+  const count = segments.length;
+  const point = (index: number): Pt => (index < 0 ? { x: loop.x, z: loop.z } : segments[index]);
+  // The direction a segment arrives in, and leaves in.
+  const arrival = (index: number): Pt => {
+    const segment = segments[index];
+    const before = segment.kind === "bezier" ? segment.controls[segment.controls.length - 1] : point(index - 1);
+    return { x: segment.x - before.x, z: segment.z - before.z };
+  };
+  const departure = (index: number): Pt => {
+    const segment = segments[index];
+    const origin = point(index - 1);
+    const after = segment.kind === "bezier" ? segment.controls[0] : segment;
+    return { x: after.x - origin.x, z: after.z - origin.z };
+  };
+  const turnOf = (a: Pt, b: Pt) => {
+    const turn = Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z);
+    return turn;
+  };
+  const rotate = (center: Pt, target: Pt, angle: number): Pt => {
+    const dx = target.x - center.x;
+    const dz = target.z - center.z;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return { x: center.x + dx * cos - dz * sin, z: center.z + dx * sin + dz * cos };
+  };
+  for (let index = 0; index < count; index += 1) {
+    const before = (index + count - 1) % count;
+    const turn = turnOf(arrival(before), departure(index));
+    if (Math.abs(turn) < 1e-12 || Math.abs(turn) > SMOOTH_TURN) continue;
+    const joint = segments[before];
+    const arriving = segments[before];
+    const leaving = segments[index];
+    // A straight neighbour keeps its direction; between two curves each turns half way.
+    const turnArriving = leaving.kind === "line" ? turn : arriving.kind === "line" ? 0 : turn / 2;
+    const turnLeaving = arriving.kind === "line" ? -turn : leaving.kind === "line" ? 0 : -turn / 2;
+    if (arriving.kind === "line" && leaving.kind === "line") continue;
+    if (arriving.kind === "bezier" && turnArriving !== 0) {
+      const last = arriving.controls.length - 1;
+      arriving.controls[last] = rotate(joint, arriving.controls[last], turnArriving);
+    }
+    if (leaving.kind === "bezier" && turnLeaving !== 0) leaving.controls[0] = rotate(joint, leaving.controls[0], turnLeaving);
+  }
+  return { x: loop.x, z: loop.z, segments };
+}
+
+/** A side face narrower than this (mm) is a leftover of the kernel's offset, not part of a letter. */
+const SLIVER_WIDTH = 0.05;
+
+/**
+ * The solid without the slivers its sides can carry: where the kernel moves an outline out past a
+ * sharp inside corner it leaves a side face a hundredth of a millimetre wide, and a fillet will not
+ * go over it. The faces beside it are carried on to meet, which the kernel does for removing small
+ * features. The solid as it is when that does not work out.
+ */
+function withoutSlivers(cad: OcctKernel, solid: ShapeHandle, height: number) {
+  const slivers = cad.getSubShapes(solid, "face").filter((face) => {
+    const box = cad.getBoundingBox(face);
+    // A side face: not one of the flat ends.
+    return !(Math.abs(box.ymax - box.ymin) < 1e-9) && cad.getSurfaceArea(face) < height * SLIVER_WIDTH;
+  });
+  if (!slivers.length) return solid;
+  try {
+    const volume = cad.getVolume(solid);
+    const cleaned = cad.defeature(solid, slivers, 0);
+    const solids = cad.isSolid(cleaned) ? [cleaned] : cad.getSubShapes(cleaned, "solid");
+    if (solids.length === 1 && cad.isValid(solids[0]) && Math.abs(cad.getVolume(solids[0]) - volume) <= 1e-3 * volume) return solids[0];
+  } catch (error) {
+    if (/memory|WebAssembly|abort/i.test(error instanceof Error ? error.message : String(error))) throw error;
+  }
+  return solid;
+}
+
+/**
+ * A widened text (profile.grow) as one exact solid: every letter's outline moved out by the kernel,
+ * its counters moved in (and gone where they close up), the letters joined as flat faces - the
+ * joining of flat faces is robust where that of the curved walls of two prisms is not - and the
+ * face pushed up once. Throws when anything is off - the caller then builds `profile.loops`, the
+ * polygon outline of the same body.
+ */
+export function grownProfileSolid(cad: OcctKernel, profile: CadModifierProfilePart) {
+  const grow = profile.grow!;
+  const tolerance = profileExtent(profile) * 1e-6;
+  const height = profile.height;
+  let joined: ShapeHandle | null = null;
+  for (const region of grow.regions) {
+    const outerWire = loopWire(cad, smoothedLoop(region.outer), tolerance);
+    let face: ShapeHandle;
+    const cutAway = (hole: ShapeHandle) => {
+      face = validFace(cad, cad.cut(face, hole));
+    };
+    if (grow.width > 0) {
+      const wider = offsetFaces(cad, outerWire, grow.width, true);
+      if (!wider) throw new Error("A letter could not be widened by the kernel");
+      face = wider.faces[0];
+      // The voids that close up inside it are holes in the letters, except in a silhouette.
+      if (!grow.silhouette) wider.pockets.forEach(cutAway);
+    } else {
+      face = validFace(cad, cad.makeFace(outerWire));
+    }
+    for (const hole of grow.silhouette ? [] : region.holes) {
+      const wire = loopWire(cad, smoothedLoop(hole), tolerance);
+      // A counter that the widening has closed leaves nothing to cut.
+      const smaller = grow.width > 0 ? offsetFaces(cad, wire, -grow.width, false)?.faces : [validFace(cad, cad.makeFace(wire))];
+      (smaller ?? []).forEach(cutAway);
+    }
+    joined = joined ? cad.fuse(joined, face) : face;
+  }
+  if (!joined) throw new Error("The widened text has no letters");
+  let face = validFace(cad, cad.unifySameDomain(joined));
+  // Letters that run together once wider can close a pocket between them; a silhouette has none.
+  if (grow.silhouette && cad.getSubShapes(face, "wire").length > 1) face = validFace(cad, cad.makeFace(cad.outerWire(face)));
+  let solid = withoutSlivers(cad, faceSolid(cad, face, height), height);
+  if (!cad.isSolid(solid) || !cad.isValid(solid)) throw new Error("The widened text is not a valid solid");
+  const volume = cad.getVolume(solid);
+  const expected = grow.area * height;
+  if (!(Math.abs(volume - expected) <= 0.05 * expected)) throw new Error("The widened text does not keep the outline's volume");
+  return solid;
+}
+
 export function profileExtrusionSolid(cad: OcctKernel, profile: CadModifierProfilePart) {
   validateCadProfile(profile);
+  if (profile.kind === "extrusion" && profile.grow) {
+    try {
+      return grownProfileSolid(cad, profile);
+    } catch (error) {
+      // A kernel that has run out of room is for the caller to reset; anything else the outline of straight pieces answers.
+      if (/memory|WebAssembly|abort/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    }
+  }
   const tolerance = profileExtent(profile) * 1e-6;
   if (profile.kind === "loft") {
     const solid = loftSolid(cad, profile, tolerance);

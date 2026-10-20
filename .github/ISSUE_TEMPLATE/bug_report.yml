@@ -1,5 +1,5 @@
 name: Bug report
-description: Report something broken or unexpected.
+description: Report something broken or unexpected. Ideas and wishes go to Discussions.
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -42,4 +42,4 @@ body:
     id: media
     attributes:
       label: Screenshots or recordings
-      description: Add screenshots, recordings, or sample STL files if they help.
+      description: Add screenshots, recordings, or sample STL files if they help. A design helps most - use "Bug report" in the footer of the editor and attach the ZIP it saves.

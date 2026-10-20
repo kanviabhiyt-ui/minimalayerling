@@ -37,12 +37,12 @@ function guideSections(sharedStore: boolean): GuideSection[] {
     {
       title: "guide.group.shapes",
       chapter: "shapes",
-      lines: ["guide.shapes.add", "guide.shapes.inspector", "guide.shapes.handles", "guide.shapes.wrap", "guide.shapes.myShapes"],
+      lines: ["guide.shapes.add", "guide.shapes.text", "guide.shapes.inspector", "guide.shapes.handles", "guide.shapes.wrap", "guide.shapes.myShapes"],
     },
     {
       title: "guide.group.select",
       chapter: "select",
-      lines: ["guide.select.click", "guide.select.position", "guide.select.group", "guide.select.align", "guide.select.pivot", "guide.select.layFlat", "guide.select.mateFaces", "guide.select.overhangs", "guide.select.pattern", "guide.select.notes", "guide.select.history"],
+      lines: ["guide.select.click", "guide.select.position", "guide.select.group", "guide.select.align", "guide.select.pivot", "guide.select.layFlat", "guide.select.carry", "guide.select.mateFaces", "guide.select.holePattern", "guide.select.faceTool", "guide.select.overhangs", "guide.select.pattern", "guide.select.notes", "guide.select.history"],
     },
     {
       title: "guide.group.measure",
@@ -57,12 +57,12 @@ function guideSections(sharedStore: boolean): GuideSection[] {
     {
       title: "guide.group.edges",
       chapter: "edges",
-      lines: ["guide.edges.pick", "guide.edges.apply", "guide.edges.undo"],
+      lines: ["guide.edges.pick", "guide.edges.apply", "guide.edges.undo", "guide.edges.hollow", "guide.edges.deleteFace"],
     },
     {
       title: "guide.group.sketch",
       chapter: "sketches",
-      lines: ["guide.sketch.start", "guide.sketch.draw", "guide.sketch.image"],
+      lines: ["guide.sketch.start", "guide.sketch.draw", "guide.sketch.construction", "guide.sketch.image"],
     },
     {
       title: "guide.group.files",
@@ -95,7 +95,7 @@ function sketchGuideSections(): GuideSection[] {
     {
       title: "guide.sketchGroup.draw",
       chapter: "sketches",
-      lines: ["guide.sketch.start", "guide.sketch.draw", "guide.sketchDraw.close"],
+      lines: ["guide.sketch.start", "guide.sketch.draw", "guide.sketchDraw.close", "guide.sketch.construction"],
     },
     {
       title: "guide.sketchGroup.edit",

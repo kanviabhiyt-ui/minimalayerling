@@ -13,7 +13,9 @@ export const DESKTOP_UPDATE_AUTOCHECK_KEY = "minimalayerling.desktopUpdate.autoC
 
 /** The web build must never try to load Tauri's IPC bindings. */
 export function isMinimalayerlingDesktop(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  if (typeof window === "undefined") return false;
+  const runtime = window as Window & { isTauri?: unknown };
+  return runtime.isTauri === true || "__TAURI_INTERNALS__" in window;
 }
 
 async function desktopInvoke<T>(command: string): Promise<T> {

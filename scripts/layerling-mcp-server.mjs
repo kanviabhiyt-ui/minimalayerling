@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, resolve as resolvePath } from "node:path";
 import { tools } from "./layerling-mcp-tools.mjs";
+import { isLocalBridgeUrl, openEditorAndWait } from "./layerling-mcp-open.mjs";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:3000";
 const MCP_ROUTE = "/api/layerling-mcp";
@@ -8,6 +11,9 @@ const baseUrl = process.env.LAYERLING_URL || DEFAULT_BASE_URL;
 // A copy on a NAS or home server that switched remote use on (LAYERLING_MCP_REMOTE and
 // LAYERLING_MCP_TOKEN there) wants the same token from this client.
 const accessToken = (process.env.LAYERLING_MCP_TOKEN || "").trim();
+// With no editor open, a tool that needs one starts the browser itself - on this computer only.
+// LAYERLING_MCP_OPEN_EDITOR=0 leaves that to the user.
+const openEditorAutomatically = process.env.LAYERLING_MCP_OPEN_EDITOR !== "0" && isLocalBridgeUrl(baseUrl);
 
 function bridgeUrl() {
   return new URL(MCP_ROUTE, baseUrl);
@@ -47,7 +53,10 @@ async function bridgeCommand(action, args = {}, defaultTimeoutMs = 15000) {
   let targetId = typeof editorId === "string" ? editorId : undefined;
 
   if (!targetNumber && !targetId) {
-    const { editors = [] } = await bridgeGet();
+    let { editors = [] } = await bridgeGet();
+    if (editors.length === 0 && openEditorAutomatically) {
+      editors = (await openEditorAndWait({ baseUrl, listEditors: bridgeGet })).editors;
+    }
     if (editors.length === 1) {
       targetNumber = editors[0].editorNumber;
     } else {
@@ -79,6 +88,8 @@ async function callTool(name, args) {
   switch (name) {
     case "layerling_list_editors":
       return bridgeGet();
+    case "layerling_open_editor":
+      return openEditorAndWait({ baseUrl, listEditors: bridgeGet });
     case "layerling_read_scene":
       return bridgeCommand("get_scene", args);
     case "layerling_list_objects":
@@ -99,6 +110,14 @@ async function callTool(name, args) {
       return bridgeCommand("scale_objects", args, 30000);
     case "layerling_lay_flat":
       return bridgeCommand("lay_flat", args, 30000);
+    case "layerling_place_on_face":
+      return bridgeCommand("place_on_face", args, 30000);
+    case "layerling_perforate_face":
+      return bridgeCommand("perforate_face", args, 60000);
+    case "layerling_sweep_sketch":
+      return bridgeCommand("sweep_sketch", args, 60000);
+    case "layerling_push_face":
+      return bridgeCommand("push_face", args, 60000);
     case "layerling_mate_faces":
       return bridgeCommand("mate_faces", args, 30000);
     case "layerling_open_group":
@@ -131,6 +150,10 @@ async function callTool(name, args) {
       return bridgeCommand("delete_custom_shape", args);
     case "layerling_list_edges":
       return bridgeCommand("list_edges", args, 30000);
+    case "layerling_list_faces":
+      return bridgeCommand("list_faces", args, 30000);
+    case "layerling_delete_faces":
+      return bridgeCommand("delete_faces", args, 90000);
     case "layerling_hollow_object":
       return bridgeCommand("hollow_object", args, 90000);
     case "layerling_array_objects":
@@ -141,6 +164,14 @@ async function callTool(name, args) {
       return bridgeCommand("inspect_errors", args);
     case "layerling_bundle_objects":
       return bridgeCommand("bundle_objects", args);
+    case "layerling_layer_text":
+      return bridgeCommand("layer_text", args, 30000);
+    case "layerling_clear_history":
+      return bridgeCommand("clear_history", args);
+    case "layerling_layer_icon":
+      return bridgeCommand("layer_icon", args, 60000);
+    case "layerling_create_qr_code":
+      return bridgeCommand("create_qr_code", args, 60000);
     case "layerling_measure_section":
       return bridgeCommand("measure_section", args, 30000);
     case "layerling_show_overhangs":
@@ -157,12 +188,52 @@ async function callTool(name, args) {
       return bridgeCommand("set_section_view", args);
     case "layerling_set_history_view":
       return bridgeCommand("set_history_view", args);
+    case "layerling_restore_from_history":
+      return bridgeCommand("restore_from_history", args);
     case "layerling_show_workplane":
       return bridgeCommand("show_workplane", args);
     case "layerling_export_section_svg":
       return bridgeCommand("export_section_svg", args);
+    case "layerling_export_drawing":
+      return bridgeCommand("export_drawing", args);
+    case "layerling_export_mesh": {
+      // With a path the file is written here, by this server, and the answer carries no file content.
+      const { path: outputPath, ...rest } = args || {};
+      const data = await bridgeCommand("export_mesh", rest, 180000);
+      if (typeof outputPath !== "string" || !outputPath.trim()) return data;
+      const { base64, ...summary } = data;
+      const target = resolvePath(outputPath.trim());
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, Buffer.from(base64, "base64"));
+      return { ...summary, path: target };
+    }
+    case "layerling_save_project": {
+      // The editor packs the project; this server writes it, so the path is one on this computer (#494).
+      const { path: outputPath, overwrite, ...rest } = args || {};
+      if (typeof outputPath !== "string" || !outputPath.trim()) throw new Error("path is required");
+      let target = resolvePath(outputPath.trim());
+      if (!/\.lyl$/i.test(target)) target += ".lyl";
+      const exists = await stat(target).then((info) => info.isFile(), () => false);
+      if (exists && overwrite !== true) throw new Error(`${target} already exists; pass overwrite: true to replace it`);
+      const data = await bridgeCommand("save_project", rest, 180000);
+      const { base64, ...summary } = data;
+      await mkdir(dirname(target), { recursive: true });
+      const temporary = `${target}.${process.pid}.tmp`;
+      try {
+        await writeFile(temporary, Buffer.from(base64, "base64"));
+        await rename(temporary, target);
+      } catch (error) {
+        await rm(temporary, { force: true }).catch(() => undefined);
+        throw new Error(`Could not write ${target}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      return { ...summary, path: target, overwritten: exists };
+    }
     case "layerling_import_file":
       return bridgeCommand("import_file", args);
+    case "layerling_add_font":
+      return bridgeCommand("add_font", args, 60000);
+    case "layerling_list_fonts":
+      return bridgeCommand("list_fonts", args);
     case "layerling_set_workplane":
       return bridgeCommand("set_workplane", args);
     case "layerling_capture_image":

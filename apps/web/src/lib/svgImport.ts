@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { createLocalId } from "@/lib/localIds";
+import { loadedManifoldRuntime, manifoldLoaderKnown, onManifoldReady, requestManifoldRuntime } from "@/lib/manifoldHandle";
+import type { ManifoldToplevel } from "manifold-3d";
 import type { WorkplaneShape } from "@/types/layerling";
 
 export const MAX_SVG_BYTES = 2 * 1024 * 1024;
@@ -90,7 +92,7 @@ export function validateSvgSourcePreflight(source: string) {
   }
 
   if (/\b(?:width|height|viewBox|d)\s*=\s*(["'])[^"']*\bNaN\b[^"']*\1/i.test(source)) {
-    throw new Error("SVG contains invalid NaN geometry. In Tinkercad, make sure the workplane intersects the model before exporting the cross-section");
+    throw new Error("SVG contains invalid NaN geometry. In the program that made it, make sure the cross-section really cuts the model before exporting it");
   }
 
   const xmlElementCount = source.match(/<[a-z][^!?/\s>]*/gi)?.length ?? 0;
@@ -112,9 +114,11 @@ export function validateSvgSourcePreflight(source: string) {
   }
 
   for (const href of [...attributeValues(source, "href"), ...attributeValues(source, "xlink:href")]) {
-    if (href && !href.trim().startsWith("#")) {
-      throw new Error("SVG external references are not supported; embed referenced artwork in the file");
-    }
+    const target = href.trim();
+    if (!target || target.startsWith("#")) continue;
+    // A picture inside the SVG is not a drawing; the icon tag traces it when it is all the SVG holds (#359).
+    if (/^data:/i.test(target)) throw new Error("SVG embedded pictures are not drawings; only an SVG that holds nothing but one picture is traced");
+    throw new Error("SVG external references are not supported; embed referenced artwork in the file");
   }
 }
 
@@ -229,13 +233,53 @@ function extrusionProfileFromPath(path: THREE.ShapePath) {
 }
 
 function cleanRingPoints(points: THREE.Vector2[]) {
+  const finite = points.filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
+  // Points closer than a billionth of the drawing's size are the same point. Inkscape closes an
+  // outline of arcs 0.0000002 mm short of its start; with a fixed 1e-20 that sliver stayed, and the
+  // crossing test took every point for lying on it - a hole inside became a body of its own (#197).
+  const extent = finite.reduce((largest, point) => Math.max(largest, Math.abs(point.x), Math.abs(point.y)), 1);
+  const same = (extent * 1e-9) ** 2;
   const cleaned: THREE.Vector2[] = [];
-  for (const point of points) {
-    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
-    if (!cleaned.length || cleaned[cleaned.length - 1].distanceToSquared(point) > 1e-20) cleaned.push(point.clone());
+  for (const point of finite) {
+    if (!cleaned.length || cleaned[cleaned.length - 1].distanceToSquared(point) > same) cleaned.push(point.clone());
   }
-  if (cleaned.length > 1 && cleaned[0].distanceToSquared(cleaned[cleaned.length - 1]) <= 1e-20) cleaned.pop();
-  return cleaned;
+  if (cleaned.length > 1 && cleaned[0].distanceToSquared(cleaned[cleaned.length - 1]) <= same) cleaned.pop();
+  // An outline written with rounded numbers rarely ends exactly where it began: Affinity's relative
+  // steps leave the last point 0.001 beside the first. The closing edge between them is a sliver the
+  // extrusion cannot triangulate, which dropped the whole letter without a word (#258, the T of a
+  // traced logo). A last point within a hundred-thousandth of the drawing's size of the first is the
+  // first.
+  const closeEnough = (extent * 1e-5) ** 2;
+  if (cleaned.length > 3 && cleaned[0].distanceToSquared(cleaned[cleaned.length - 1]) <= closeEnough) cleaned.pop();
+  return withoutStraightPoints(cleaned, extent * 1e-7);
+}
+
+/**
+ * A point that lies on the straight line between its two neighbours - font outlines, LightBurn and
+ * Inkscape text have many - adds nothing to the outline but makes the extrusion put a triangle of no
+ * area there, and a letter with such a triangle was left out of the import as no solid (#304, the
+ * letters of a LightBurn text). A spike that runs out and back along the same line goes with it.
+ * `tolerance` is how far from the line a point may lie and still count as on it.
+ */
+function withoutStraightPoints(points: THREE.Vector2[], tolerance: number) {
+  let result = points;
+  for (let pass = 0; pass < 8; pass += 1) {
+    const kept: THREE.Vector2[] = [];
+    for (let index = 0; index < result.length; index += 1) {
+      const point = result[index];
+      const before = kept.length ? kept[kept.length - 1] : result[result.length - 1];
+      const after = result[(index + 1) % result.length];
+      const line = after.clone().sub(before);
+      const length = line.length();
+      const offset = length > 0 ? Math.abs(line.cross(point.clone().sub(before))) / length : point.distanceTo(before);
+      // Never below a triangle: what is left after dropping this point is what is kept so far and what is still to come.
+      if (kept.length + (result.length - index - 1) >= 3 && offset <= tolerance) continue;
+      kept.push(point);
+    }
+    if (kept.length === result.length || kept.length < 3) return kept.length < 3 ? result : kept;
+    result = kept;
+  }
+  return result;
 }
 
 function ringSamplePoint(points: THREE.Vector2[]) {
@@ -248,6 +292,8 @@ function ringSamplePoint(points: THREE.Vector2[]) {
 function pointOnSegment(point: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2, tolerance: number) {
   const ab = b.clone().sub(a);
   const ap = point.clone().sub(a);
+  // A segment of no length holds only its own point - not every point along the line through it.
+  if (ab.lengthSq() <= tolerance * tolerance) return ap.length() <= tolerance;
   const cross = Math.abs(ab.x * ap.y - ab.y * ap.x);
   if (cross > tolerance * Math.max(1, ab.length())) return false;
   const dot = ap.dot(ab);
@@ -295,10 +341,44 @@ function ringsIntersect(a: THREE.Vector2[], b: THREE.Vector2[]) {
   return false;
 }
 
+/** The longest piece of a curve is this fraction of the drawing's size (#420). */
+const SVG_CURVE_CHORD_FRACTION = 1 / 200;
+const SVG_MAX_CURVE_SEGMENTS = 400;
+
+/**
+ * The points of a path, each curve cut into pieces by its length: three.js cuts every curve into the same few
+ * pieces, so a large circle had about 32 corners that could be seen. A short curve keeps the old number
+ * of pieces, a long one gets as many as it needs to stay round.
+ */
+function pathPointsByLength(path: THREE.Path, longestPiece: number) {
+  const points: THREE.Vector2[] = [];
+  for (const curve of path.curves) {
+    let pieces = 1;
+    if (!(curve instanceof THREE.LineCurve)) {
+      // three.js gave an ellipse twice the pieces of other curves; that stays the least it gets.
+      const fewest = curve instanceof THREE.EllipseCurve ? SVG_CURVE_SEGMENTS * 2 : SVG_CURVE_SEGMENTS;
+      pieces = Math.min(SVG_MAX_CURVE_SEGMENTS, Math.max(fewest, Math.ceil(curve.getLength() / longestPiece)));
+    }
+    for (const point of curve.getPoints(pieces)) {
+      const last = points[points.length - 1];
+      if (last && last.equals(point)) continue;
+      points.push(point);
+    }
+  }
+  if (path.autoClose && points.length > 1 && !points[0].equals(points[points.length - 1])) points.push(points[0]);
+  return points;
+}
+
 function composeNestedRings(shapes: THREE.Shape[]) {
   const rings: SvgRing[] = [];
+  // The size of the drawing, from a rough reading of its outlines.
+  let extentOfDrawing = 0;
   for (const shape of shapes) {
-    const extracted = shape.extractPoints(SVG_CURVE_SEGMENTS);
+    for (const rough of shape.getPoints(SVG_CURVE_SEGMENTS)) extentOfDrawing = Math.max(extentOfDrawing, Math.abs(rough.x), Math.abs(rough.y));
+  }
+  const longestPiece = Math.max(extentOfDrawing * SVG_CURVE_CHORD_FRACTION, 1e-6);
+  for (const shape of shapes) {
+    const extracted = { shape: pathPointsByLength(shape, longestPiece), holes: shape.holes.map((hole) => pathPointsByLength(hole, longestPiece)) };
     for (const rawPoints of [extracted.shape, ...extracted.holes]) {
       const points = cleanRingPoints(rawPoints);
       if (points.length < 3) continue;
@@ -495,8 +575,124 @@ export function validateClosedSolidTriangleSoup(positions: readonly number[], la
   return analysis;
 }
 
+/**
+ * The check of a body the kernel made: closed, watertight and with volume, as for any import, but a sliver
+ * of no area is allowed - where two outlines meet at a single point the kernel's body has one, and it is
+ * harmless (#420).
+ */
+function validateKernelSolid(positions: readonly number[]) {
+  const analysis = analyzeTriangleSoup(positions);
+  if (analysis.triangleCount > MAX_SVG_TRIANGLES) {
+    throw new Error(`SVG is too complex (${analysis.triangleCount} triangles; maximum ${MAX_SVG_TRIANGLES})`);
+  }
+  if (analysis.boundaryEdges > 0 || analysis.nonManifoldEdges > 0) {
+    throw new Error("SVG is not a watertight manifold");
+  }
+  if (analysis.width <= 0 || analysis.height <= 0 || analysis.depth <= 0 || analysis.surfaceArea <= 0 || analysis.volume <= analysis.volumeTolerance) {
+    throw new Error("SVG does not enclose a non-zero volume");
+  }
+  return analysis;
+}
+
+/** The paths that make the body: visibly filled ones, and the closed parts of visibly stroked ones. */
+export function svgProfilePaths(paths: readonly THREE.ShapePath[]) {
+  return paths.map(extrusionProfileFromPath).filter((path): path is THREE.ShapePath => Boolean(path));
+}
+
+/** The checked and parsed drawing, as both the mesh and the sketch import read it. */
+export function parseSvgForImport(source: string) {
+  validateSvgSourcePreflight(source);
+  const parsed = svgLoader.parse(normalizeSvgUseReferences(normalizeSvgDocumentType(source)));
+  const parsedXml = parsed.xml as unknown as XMLDocument | Element;
+  const root = "documentElement" in parsedXml ? parsedXml.documentElement : parsedXml;
+  if (root.localName !== "svg" || root.querySelector("parsererror")) {
+    throw new Error("SVG is not valid XML");
+  }
+  return parsed;
+}
+
+/**
+ * Waits for the exact kernel before an SVG is built (#420): the build below then lets the kernel make the
+ * bodies, which stay clean solids where outlines touch or overlap. Without a kernel (a test, a page that
+ * has none) it returns at once, and the plain build is used.
+ */
+export async function prepareSvgImport(timeoutMs = 10_000) {
+  if (loadedManifoldRuntime() || !manifoldLoaderKnown()) return;
+  await new Promise<void>((resolve) => {
+    const stop = onManifoldReady(() => {
+      stop();
+      resolve();
+    });
+    globalThis.setTimeout(() => {
+      stop();
+      resolve();
+    }, timeoutMs);
+    requestManifoldRuntime();
+  });
+}
+
+/**
+ * The shapes as one body, made by the kernel: every outline with its holes becomes a face (even-odd, as a
+ * drawing is filled), is extruded, and all of them are joined. Outlines that touch or lie over each other come
+ * out as one clean solid, where the caps built from each outline alone can overlap or turn the wrong way and
+ * leave a body that no cut can use (#420). Null when the kernel cannot make it; the plain build then goes on.
+ */
+const SVG_TOUCH_CLOSING = 0.05;
+
+function extrudeShapesWithKernel(runtime: ManifoldToplevel, shapes: readonly THREE.Shape[]): { positions: number[]; skippedShapes: number } | null {
+  const made: Array<{ delete(): void }> = [];
+  try {
+    const sections: InstanceType<typeof runtime.CrossSection>[] = [];
+    let skippedShapes = 0;
+    for (const shape of shapes) {
+      const points = shape.extractPoints(SVG_CURVE_SEGMENTS);
+      const rings = [points.shape, ...points.holes]
+        .map((ring) => ring.map((point) => [point.x, point.y] as [number, number]))
+        .filter((ring) => ring.length >= 3);
+      if (!rings.length) {
+        skippedShapes += 1;
+        continue;
+      }
+      const section = new runtime.CrossSection(rings, "EvenOdd");
+      made.push(section);
+      if (section.isEmpty()) {
+        skippedShapes += 1;
+        continue;
+      }
+      sections.push(section);
+    }
+    if (!sections.length) return null;
+    // The outlines are joined as flat areas first, then extruded once: two bodies that touch along a line or at a
+    // point (the islands of a traced picture meeting its outline) made edges of four triangles when joined as bodies (#584).
+    const joined = sections.length === 1 ? sections[0] : runtime.CrossSection.union(sections);
+    made.push(joined);
+    // Areas that meet in a single corner still pinch there and make an edge of four triangles. Shrinking them a hair and
+    // growing them back with rounded corners parts the corner for good.
+    const grown = joined.offset(-SVG_TOUCH_CLOSING, "Miter", 2, 0);
+    made.push(grown);
+    const area = grown.offset(SVG_TOUCH_CLOSING, "Round", 2, 8);
+    made.push(area);
+    const merged = runtime.Manifold.extrude(area, SVG_EXTRUSION_DEPTH);
+    made.push(merged);
+    if (merged.status() !== "NoError" || merged.numTri() < 1) return null;
+    const mesh = merged.getMesh();
+    const stride = mesh.numProp;
+    const positions: number[] = [];
+    // The same turn as the plain build (extrude along z, then rotate about x by -90 degrees): (x, y, z) -> (x, z, -y).
+    for (let index = 0; index < mesh.triVerts.length; index += 1) {
+      const base = mesh.triVerts[index] * stride;
+      positions.push(mesh.vertProperties[base], mesh.vertProperties[base + 2], -mesh.vertProperties[base + 1]);
+    }
+    return { positions, skippedShapes };
+  } catch {
+    return null;
+  } finally {
+    new Set(made).forEach((item) => item.delete());
+  }
+}
+
 export function buildSvgExtrusionFromPaths(paths: readonly THREE.ShapePath[]) {
-  const profilePaths = paths.map(extrusionProfileFromPath).filter((path): path is THREE.ShapePath => Boolean(path));
+  const profilePaths = svgProfilePaths(paths);
   if (!profilePaths.length) {
     if (paths.some(pathHasVisibleStroke)) {
       throw new Error("SVG contains only open strokes. Close the paths or convert the strokes to filled outlines before importing");
@@ -508,8 +704,26 @@ export function buildSvgExtrusionFromPaths(paths: readonly THREE.ShapePath[]) {
   const shapes = composeNestedRings(sourceShapes);
   const rawPositions: number[] = [];
   const acceptedAnalyses: TriangleSoupAnalysis[] = [];
+  // Shapes that do not build into a solid are left out; the import says how many (#258).
+  let skippedShapes = 0;
 
-  for (const shape of shapes) {
+  const runtime = loadedManifoldRuntime();
+  const kernelBuild = runtime ? extrudeShapesWithKernel(runtime, shapes) : null;
+  let kernelAnalysis: TriangleSoupAnalysis | null = null;
+  if (kernelBuild) {
+    try {
+      kernelAnalysis = validateKernelSolid(kernelBuild.positions);
+    } catch {
+      kernelAnalysis = null;
+    }
+  }
+  if (kernelBuild && kernelAnalysis) {
+    for (let index = 0; index < kernelBuild.positions.length; index += 1) rawPositions.push(kernelBuild.positions[index]);
+    acceptedAnalyses.push(kernelAnalysis);
+    skippedShapes = kernelBuild.skippedShapes;
+  }
+
+  for (const shape of kernelAnalysis ? [] : shapes) {
     const rawGeometry = new THREE.ExtrudeGeometry(shape, {
       depth: SVG_EXTRUSION_DEPTH,
       bevelEnabled: false,
@@ -535,8 +749,11 @@ export function buildSvgExtrusionFromPaths(paths: readonly THREE.ShapePath[]) {
       throw new Error(`SVG is too complex (maximum ${MAX_SVG_TRIANGLES} triangles)`);
     }
     if (candidateAnalysis) {
-      rawPositions.push(...candidatePositions);
+      // A loop, not push(...list): a detailed outline has more numbers than a call can take (#340).
+      for (let index = 0; index < candidatePositions.length; index += 1) rawPositions.push(candidatePositions[index]);
       acceptedAnalyses.push(candidateAnalysis);
+    } else {
+      skippedShapes += 1;
     }
     if (geometry !== rawGeometry) geometry.dispose();
     rawGeometry.dispose();
@@ -559,18 +776,51 @@ export function buildSvgExtrusionFromPaths(paths: readonly THREE.ShapePath[]) {
   const rawNormals: number[] = [];
   for (let index = 0; index < normal.count; index += 1) rawNormals.push(normal.getX(index), normal.getY(index), normal.getZ(index));
   geometry.dispose();
-  return { rawPositions, rawNormals, analysis };
+  return { rawPositions, rawNormals, analysis, skippedShapes };
 }
 
 export function importedShapeFromSvg(fileName: string, source: string): WorkplaneShape {
-  validateSvgSourcePreflight(source);
-  const parsed = svgLoader.parse(normalizeSvgUseReferences(normalizeSvgDocumentType(source)));
-  const parsedXml = parsed.xml as unknown as XMLDocument | Element;
-  const root = "documentElement" in parsedXml ? parsedXml.documentElement : parsedXml;
-  if (root.localName !== "svg" || root.querySelector("parsererror")) {
-    throw new Error("SVG is not valid XML");
+  return importedShapeFromSvgWithReport(fileName, source).shape;
+}
+
+/** The page a drawing is made on, in its own units: its viewBox, or a width and a height in pixels. */
+export type SvgPage = { x: number; y: number; width: number; height: number };
+
+/**
+ * The page of a drawing, or null when it states none (a width of 100 % says nothing). Drawings that
+ * belong together, like the layers of one Affinity document exported as separate files, share a
+ * page, and their place on it is what keeps them lined up (#258).
+ */
+export function svgPageOfDrawing(source: string): SvgPage | null {
+  const tag = /<svg\b[^>]*>/i.exec(source)?.[0];
+  if (!tag) return null;
+  const attribute = (name: string) => new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)["']`, "i").exec(tag)?.[1];
+  const viewBox = attribute("viewBox");
+  if (viewBox) {
+    const [x, y, width, height] = viewBox.trim().split(/[\s,]+/).map(Number);
+    if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) return { x, y, width, height };
   }
-  const { rawPositions, rawNormals, analysis } = buildSvgExtrusionFromPaths(parsed.paths);
+  const pixels = (value: string | undefined) => {
+    const match = value === undefined ? null : /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i.exec(value);
+    return match ? Number(match[1]) : null;
+  };
+  const width = pixels(attribute("width"));
+  const height = pixels(attribute("height"));
+  return width && height ? { x: 0, y: 0, width, height } : null;
+}
+
+/**
+ * The imported shape, how many of the drawing's shapes could not be built and were left out, and
+ * what became of a wish to keep the drawing's place on its page: true when it was kept, false when
+ * the drawing states no page and was centred as usual, null when it was not asked for.
+ */
+export function importedShapeFromSvgWithReport(
+  fileName: string,
+  source: string,
+  options: { keepPagePosition?: boolean } = {},
+): { shape: WorkplaneShape; skippedShapes: number; pageKept: boolean | null } {
+  const parsed = parseSvgForImport(source);
+  const { rawPositions, rawNormals, analysis, skippedShapes } = buildSvgExtrusionFromPaths(parsed.paths);
   const centerX = analysis.width / 2;
   const centerZ = analysis.depth / 2;
   let minX = Number.POSITIVE_INFINITY;
@@ -587,7 +837,7 @@ export function importedShapeFromSvg(fileName: string, source: string): Workplan
     positions.push(rawPositions[index] - minX - centerX, rawPositions[index + 1] - minY, rawPositions[index + 2] - minZ - centerZ);
   }
 
-  return {
+  const shape: WorkplaneShape = {
     id: createLocalId("uploaded-svg"),
     name: fileName.replace(/\.[^.]+$/, "") || "Imported SVG",
     kind: "mesh",
@@ -613,6 +863,22 @@ export function importedShapeFromSvg(fileName: string, source: string): Workplan
     locked: false,
     hidden: false,
   };
+  let pageKept: boolean | null = null;
+  if (options.keepPagePosition) {
+    const page = svgPageOfDrawing(source);
+    pageKept = page !== null;
+    if (page) {
+      // The drawing's middle, and the middle of its page, in the drawing's own units with y running
+      // down; the page's middle goes where a centred drawing's middle goes, so every file of a page
+      // meets there and the drawing sits where it was drawn. The mesh lies mirrored (z = -y) until
+      // the import turns it back, so a drawing's y is the shape's z.
+      const middleX = minX + analysis.width / 2;
+      const middleY = -(minZ + analysis.depth / 2);
+      shape.x += middleX - (page.x + page.width / 2);
+      shape.z += middleY - (page.y + page.height / 2);
+    }
+  }
+  return { shape, skippedShapes, pageKept };
 }
 
 export function invalidSvgMeshReason(shape: WorkplaneShape) {

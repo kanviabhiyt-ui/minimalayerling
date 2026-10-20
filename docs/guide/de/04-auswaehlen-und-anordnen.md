@@ -5,13 +5,15 @@ summary: Formen auswählen, in der Objektliste finden, ausrichten, spiegeln, dre
 
 ## Auswählen
 
-Ein Klick auf eine Form wählt sie aus. Mit [[Umschalt]] nimmst du weitere dazu oder wieder weg. Ein Klick ins Leere hebt die Auswahl auf, ebenso [[Esc]]. Ziehst du auf der leeren Arbeitsebene einen Rahmen auf, wählst du alles aus, was er berührt; mit gehaltenem [[Umschalt]] nimmt der Rahmen dazu, was nicht ausgewählt war, und weg, was es war. Und [[Strg]]+[[A]] wählt alle sichtbaren Körper.
+Ein Klick auf eine Form wählt sie aus. Mit [[Umschalt]] nimmst du weitere dazu oder wieder weg. Solange [[Umschalt]] gehalten wird und zwei oder mehr Formen ausgewählt sind, zählt eine kleine Zahl unter dem Mauszeiger mit. Ein Klick ins Leere hebt die Auswahl auf, ebenso [[Esc]]. Ziehst du auf der leeren Arbeitsebene einen Rahmen auf, wählst du alles aus, was er berührt; mit gehaltenem [[Umschalt]] nimmt der Rahmen dazu, was nicht ausgewählt war, und weg, was es war. Willst du lieber ein Teil aus einem Haufen herauspicken, schalte in den Einstellungen {{ui:workspace.frameByDirection}} ein (Bereich {{ui:workspace.appearance}}): Ein nach rechts gezogener Rahmen nimmt dann nur, was ganz in ihm liegt, ein nach links gezogener weiterhin alles, was er berührt, und seine Linie ist gestrichelt. Hältst du beim Ziehen [[Alt]], dreht sich der Rahmen für dieses eine Ziehen um, etwa um ganze Körper von der Seite zu nehmen, auf der die Richtung es sonst nicht erlaubt. Und [[Strg]]+[[A]] wählt alle sichtbaren Körper. Ziehst du gerade einen Körper oder einen Anfasser des Rahmens, bricht [[Esc]] ab, solange die Maustaste noch gedrückt ist: Alles geht zurück auf den Stand davor, und im Verlauf kommt nichts dazu.
 
-Was du im Weg hast, blendest du aus ({{ui:editor.tool.hideSelected}}, [[Strg]]+[[H]]). Ausgeblendete Formen bleiben im Entwurf, sie sind nur nicht zu sehen und kommen nicht mit in den Export; das Exportfenster sagt vorher, wie viele es sind. Mit [[Strg]]+[[Umschalt]]+[[H]] holst du alle zurück. Was liegen bleiben soll, sperrst du mit dem Schloss oben in den Einstellungen oder mit [[Strg]]+[[L]]. Gesperrte Formen lassen sich weder verschieben noch versehentlich löschen.
+Was du im Weg hast, blendest du aus ({{ui:editor.tool.hideSelected}}, [[Strg]]+[[H]]). Ausgeblendete Formen bleiben im Entwurf, sie sind nur nicht zu sehen und kommen nicht mit in den Export; das Exportfenster sagt vorher, wie viele es sind. Mit [[Strg]]+[[Umschalt]]+[[H]] holst du alle zurück. Was liegen bleiben soll, sperrst du mit dem Schloss oben in den Einstellungen oder mit [[Strg]]+[[L]]. Eine gesperrte Form lässt sich weder verschieben noch in Größe, Drehung oder Farbe ändern oder löschen: Ihre Griffe werden grau, neben dem Pfeil oben zeigt sich ein Schloss, und die Werkzeuge, die sie ändern würden, sind ausgegraut. Fährst du über einen Griff, siehst du trotzdem ihre Maße, und eine Taste, die sie ändern würde, meldet „Objekt gesperrt“. Solange eine gesperrte Form in der Auswahl ist, ändert sich auch an den anderen nichts. Ausblenden, Umbenennen, Kopieren und Duplizieren gehen weiterhin.
+
+Eine Zahl am Knopf der Gruppe {{ui:editor.group.visibility}} sagt, wie viele Formen ausgeblendet sind, und ein Klick darauf blendet sie alle wieder ein. Wird ein Entwurf mit ausgeblendeten Formen geöffnet, sagt das einmal eine Meldung, mit einem Knopf zum Einblenden.
 
 ## Die Objektliste
 
-Bei vielen Teilen verliert man in der Ansicht leicht den Überblick. Die Objektliste ({{ui:editor.tool.showOutliner}} oder [[Strg]]+[[Umschalt]]+[[O]]) zeigt alle Formen als Liste.
+Bei vielen Teilen verliert man in der Ansicht leicht den Überblick. Die Objektliste ({{ui:editor.tool.showOutliner}} oder [[Strg]]+[[Umschalt]]+[[O]]) zeigt alle Formen als Liste. Sie bleibt offen oder geschlossen, wie du sie verlassen hast, für jeden Entwurf, bis du sie schließt; die Wahl wird im Browser gemerkt.
 
 ![Die Objektliste: die Gruppe „Gruppe“ mit zwei Teilen und daneben eine Kugel. Ein Ordnersymbol öffnet die Gruppe.](shot:object-list)
 
@@ -42,7 +44,9 @@ Ist [[Alt]] schon gedrückt, wenn das Ziehen beginnt, ziehst du eine Kopie, wie 
 
 ## Ausrichten
 
-Zwei oder mehr ausgewählte Formen richtest du mit {{ui:editor.tool.align}} aneinander aus: Am Rand der Auswahl erscheinen Punkte für links, mittig und rechts, vorn, mittig und hinten sowie oben, mittig und unten. Ein Klick auf einen Punkt schiebt alle Formen dorthin. Klickst du zuerst eine der ausgewählten Formen an, bleibt sie an ihrem Platz und die anderen richten sich nach ihr.
+Zwei oder mehr ausgewählte Formen richtest du mit {{ui:editor.tool.align}} aneinander aus: Am Rand der Auswahl erscheinen Punkte für links, mittig und rechts, vorn, mittig und hinten sowie oben, mittig und unten. Ein Klick auf einen Punkt schiebt alle Formen dorthin. Klickst du zuerst eine der ausgewählten Formen an, bleibt sie an ihrem Platz und die anderen richten sich nach ihr. Eine gesperrte Form in der Auswahl ist von selbst diese feste Form. Links, rechts, vorn, hinten, oben und unten richten sich nach dem Kasten um eine Form; die Mitte eines Dreiecks, Fünfecks oder Sterns ist ihre eigene Mitte, eine darauf zentrierte Aussparung sitzt also in der Mitte der Form und nicht ihres Kastens.
+
+Eine schräg gedrehte Form, etwa um 45°, hat als Bezug den Kasten um sich herum, nicht ihre eigenen Kanten. Um an den Kanten auszurichten, setzt du zuerst eine Arbeitsebene auf eine Fläche dieser Form ({{ui:camera.placeWorkplane}}, dann die Fläche anklicken): Die Punkte stehen dann auf den Achsen dieser Ebene, und die Formen werden entlang davon gemessen und verschoben, wie in Tinkercad. Setzt du die Arbeitsebene zurück, richtest du wieder an der Platte aus.
 
 ![Das Ausrichten zeigt an den Rändern der Auswahl die möglichen Ziele als Punkte.](shot:align)
 
@@ -50,11 +54,11 @@ Die Taste dafür ist [[L]]. [[Esc]] bricht ab.
 
 ## Spiegeln
 
-{{ui:editor.tool.mirror}} ([[M]]) kippt die Auswahl an einer Ebene: {{ui:mirror.leftRight}}, {{ui:mirror.frontBack}} oder {{ui:mirror.topBottom}}. Klicke dazu auf den passenden Achsenpfeil. Das ist praktisch für symmetrische Teile: Baue eine Hälfte, kopiere sie und spiegele die Kopie.
+{{ui:editor.tool.mirror}} ([[M]], oder per Rechtsklick auf die Auswahl) kippt die Auswahl an einer Ebene: {{ui:mirror.leftRight}}, {{ui:mirror.frontBack}} oder {{ui:mirror.topBottom}}. Klicke dazu auf den passenden Achsenpfeil. Das ist praktisch für symmetrische Teile: Baue eine Hälfte, kopiere sie und spiegele die Kopie.
 
 ## Drehen und den Drehpunkt setzen
 
-Gedreht wird mit den gebogenen Pfeilen an der Form, mit den Zahlen in den Einstellungen oder mit [[R]] in 45°-Schritten. Normalerweise dreht sich die Auswahl um ihre Mitte. Manchmal soll sie das nicht, etwa wenn ein gekipptes Rohr an seinem Ende weitergedreht werden soll. Dafür gibt es {{ui:editor.tool.rotationPivot}}: Klicke danach auf eine Fläche. Eine ebene Fläche gibt ihren Mittelpunkt vor, zum Beispiel die Achse eines Rohrendes. Die Auswahl dreht sich jetzt um diesen Punkt. Ein zweiter Klick auf das Werkzeug hebt ihn wieder auf.
+Gedreht wird mit den gebogenen Pfeilen an der Form, mit den Zahlen in den Einstellungen oder mit [[R]] in 45°-Schritten. Ziehst du am Drehkreis, rastet die Drehung auf jedem Strich ein, also alle 22,5°; mit der Umschalttaste ([[Shift]]) wird es feiner, dann gibt es zusätzliche Striche alle 11,25°. Ziehst du außerhalb des Kreises, drehst du frei in 1°-Schritten, mit [[Shift]] in 45°-Schritten. Normalerweise dreht sich die Auswahl um ihre Mitte. Manchmal soll sie das nicht, etwa wenn ein gekipptes Rohr an seinem Ende weitergedreht werden soll. Dafür gibt es {{ui:editor.tool.rotationPivot}}: Klicke danach auf eine Fläche. Eine ebene Fläche gibt ihren Mittelpunkt vor, zum Beispiel die Achse eines Rohrendes. Die Auswahl dreht sich jetzt um diesen Punkt. Ein zweiter Klick auf das Werkzeug hebt ihn wieder auf.
 
 Die Winkel bleiben am Körper. In seinen Einstellungen zeigt {{ui:inspector.rotation}} sie als {{ui:prop.rotateX}}, {{ui:prop.rotateY}} und {{ui:prop.rotateZ}}, benannt wie die Position: Y läuft quer über die Platte, Z nach oben. Tippst du dort einen Winkel ein, dreht sich der Körper darauf – um seine Mitte oder um seinen eigenen Drehpunkt, falls er einen hat. Solange ein gedrehter Körper ausgewählt ist, stehen seine Winkel auch unter ihm auf der Arbeitsfläche; {{ui:workspace.showRotationAngles}} in den Einstellungen schaltet das ab.
 
@@ -70,7 +74,11 @@ Zwei Teile sollen Fläche an Fläche liegen oder bündig abschließen? Wähle da
 
 ![Das Fenster „Flächen ausrichten“: Das Teil, das sich bewegt, ist gewählt, als Nächstes kommt eine Fläche des anderen Teils, dann „Gegeneinander“ oder „Bündig“ und ein Abstand, wenn du willst.](shot:mate-faces)
 
+**Ein genauer Winkel zwischen zwei Flächen:** {{ui:editor.tool.mateFaces}} lässt die Flächen parallel; für einen Winkel dazwischen gibt es kein eigenes Werkzeug, aber so kommst du hin. Bring zuerst die Flächen mit {{ui:editor.tool.mateFaces}} zusammen, so dass sie parallel liegen. Setze dann den Drehpunkt auf die Kante, an der sie sich treffen ({{ui:editor.tool.rotationPivot}}, Kante oder Ecke anklicken) und tippe den Winkel, etwa 15 oder 30, in der Karte {{ui:inspector.rotation}} des Teils. Es dreht sich um diesen Drehpunkt. Die Achsen der Karte sind die Achsen der Platte, deshalb klappt das, wenn die Kante entlang X, Y oder Z läuft.
+
 Ähnlich einfach sind {{ui:editor.tool.dropToWorkplane}} ([[D]]), das die Auswahl auf die Arbeitsebene absetzt, und {{ui:editor.tool.centerOnWorkplane}}.
+
+Mit [[C]] nimmst du die Auswahl auf, wie mit Cruise in Tinkercad: Sie hängt am Mauszeiger und legt sich auf die Fläche eines anderen Körpers, über der du gerade bist, auch auf eine schräge. Ein Klick setzt sie dort ab, [[Esc]] lässt sie, wo sie war. Ihre Unterseite liegt dann auf der Fläche, und sie richtet sich nach deren Kanten aus wie eine neue Form; eine eigene Drehung um ihre Hochachse behält sie. Mehrere Teile wandern zusammen und behalten ihren Abstand. Über der leeren Platte stellt [[C]] ein gekipptes Teil wieder aufrecht auf die Arbeitsebene.
 
 ## Muster: Reihe und Kreis
 
@@ -79,7 +87,7 @@ Für Lochraster, Lochkreise und Zahnkränze gibt es das {{ui:editor.tool.array}}
 ![Das Muster im Modus „Kreis“: Die Kopien erscheinen zuerst als Vorschau.](shot:pattern-tool)
 
 - **{{ui:array.mode.row}}:** Die Auswahl wird mit gleichem Abstand wiederholt. Die Reihe läuft in allen drei Achsen zugleich, mit {{ui:array.spacingX}}, {{ui:array.spacingY}} und {{ui:array.spacingZ}}: Einer allein gibt eine gerade Reihe, zwei oder drei eine schräge Reihe oder eine Treppe. Ein negativer Abstand legt die Reihe in die andere Richtung.
-- **{{ui:array.mode.circle}}:** Die Auswahl wird um einen Mittelpunkt verteilt. Wie viele Kopien es gibt, stellst du bei {{ui:array.count}} ein, der {{ui:array.angle}} ist für einen vollen Kreis 360°. Stelle ein, ob sich die Kopien mitdrehen sollen. {{ui:array.rise}} hebt jede Kopie ein Stück höher als die vorige (eine Schraube oder aufsteigende Spirale), und {{ui:array.radiusChange}} rückt sie weiter vom Mittelpunkt weg oder näher heran (eine flache Spirale); zusammen ergeben sie eine kegelige Spirale.
+- **{{ui:array.mode.circle}}:** Die Auswahl wird um einen Mittelpunkt verteilt. Wie viele Kopien es gibt, stellst du bei {{ui:array.count}} ein, der {{ui:array.angle}} ist für einen vollen Kreis 360°. Stelle ein, ob sich die Kopien mitdrehen sollen. {{ui:array.rise}} hebt jede Kopie ein Stück höher als die vorige (eine Schraube oder aufsteigende Spirale), und {{ui:array.radiusChange}} rückt sie weiter vom Mittelpunkt weg oder näher heran (eine flache Spirale); zusammen ergeben sie eine kegelige Spirale. Eine Spirale macht höchstens eine Windung: Ein Winkel über 360° zählt als voller Kreis, und es gibt höchstens 100 Kopien.
 
 Tipp: Setze vorher mit {{ui:editor.tool.rotationPivot}} den Drehpunkt auf eine Fläche, dann liegt der Mittelpunkt des Kreises genau dort.
 
@@ -87,9 +95,46 @@ Tipp: Setze vorher mit {{ui:editor.tool.rotationPivot}} den Drehpunkt auf eine F
 
 Die Kopien erscheinen zuerst als Vorschau. Erst {{ui:array.apply}} legt sie an. Sind die Kopien Aussparungen, gruppierst du sie danach mit dem Körper, in den sie schneiden sollen.
 
+## Lochmuster auf einer Fläche
+
+Für Lüftungsschlitze, Lautsprechergitter, Körbe und Gehäuse verteilt das {{ui:holePattern.title}} Löcher gleichmäßig auf einer ebenen Fläche. Du musst dafür kein Loch einzeln anlegen, vervielfältigen und an die Wand setzen. Wähle genau einen Körper aus und klicke in der Gruppe {{ui:editor.group.modify}} der Werkzeugleiste auf {{ui:holePattern.title}}, gleich neben dem Muster. Du kannst auch mit der rechten Maustaste auf den Körper klicken oder es mit [[Strg]]+[[K]] suchen.
+
+1. Klicke eine ebene Fläche des Körpers an. Die ganze ebene Fläche um deinen Klick zählt, nicht nur das Dreieck unter dem Mauszeiger. Eine gewölbte Fläche geht nicht: Du bekommst einen Hinweis und klickst eine ebene an.
+2. Stelle im Fenster ein, wie die Löcher aussehen und liegen:
+   - **{{ui:holePattern.form}}:** {{ui:holePattern.form.round}}, {{ui:holePattern.form.square}}, {{ui:holePattern.form.rectangle}}, {{ui:holePattern.form.hexagon}} oder {{ui:holePattern.form.slot}}.
+   - **Größe:** der {{ui:holePattern.size.diameter}} eines runden Lochs, die {{ui:holePattern.size.side}} eines quadratischen, {{ui:holePattern.size.width}} und {{ui:holePattern.size.height}} bei Rechteck und Langloch. Beim Sechseck gilt das Maß {{ui:holePattern.size.corners}}.
+   - **{{ui:holePattern.spacing}}:** der Abstand von einer Lochmitte zur nächsten. Ist er kleiner, als die Löcher zulassen, setzt layerling ihn auf das kleinste mögliche Maß, damit zwischen den Löchern noch ein Steg bleibt.
+   - **{{ui:holePattern.wall}}:** derselbe Abstand, nur anders gesagt: der Steg, der zwischen zwei Nachbarlöchern stehen bleibt, also die Wandstärke im Druck. Stellst du ihn ein, folgt der Abstand von Mitte zu Mitte, und umgekehrt. Bei Sechsecken, Rechtecken und Langlöchern misst layerling den kleinsten Abstand zwischen den Rändern.
+   - **{{ui:holePattern.arrangement}}:** {{ui:holePattern.arrangement.grid}} legt die Löcher in Zeilen und Spalten. {{ui:holePattern.arrangement.staggered}} rückt jede zweite Zeile um einen halben Abstand und die Zeilen näher zusammen, so dass jedes Loch Nachbarn im gleichen Abstand hat - mit Sechsecken ergibt das eine Wabe.
+   - **{{ui:holePattern.margin}}:** der freie Abstand zwischen den Löchern und der Kante der Fläche. Nur Löcher, die ganz innerhalb von Fläche minus Rand liegen, werden angelegt; was darüber hinausragen würde, fällt weg. Auch um Öffnungen in der Fläche bleibt dieser Rand.
+   - **{{ui:holePattern.depth}}:** {{ui:holePattern.depth.through}} (die Vorgabe) schneidet durch die ganze Wand. Mit {{ui:holePattern.depth.custom}} gibst du die Tiefe in Millimetern an, etwa für Vertiefungen.
+3. Die Löcher erscheinen sofort als Vorschau auf der Fläche und ändern sich mit jedem Wert. Das Fenster sagt, wie viele Löcher passen. Mit {{ui:holePattern.repick}} wählst du eine andere Fläche, [[Esc]] schließt das Werkzeug, und wie die anderen Werkzeugfenster lässt es sich an der Titelleiste verschieben.
+4. Erst {{ui:holePattern.apply}} legt die Löcher an.
+
+Die Löcher sind ganz gewöhnliche Aussparungen und mit dem Körper gruppiert, genau wie nach {{ui:editor.tool.group}}: Nichts ist eingebacken. {{ui:editor.tool.ungroup}} löst die Gruppe wieder auf und gibt jedes Loch frei, das du dann einzeln verschieben, ändern oder löschen kannst. Das Ganze ist ein Schritt für {{ui:editor.tool.undo}}. Mehr als 400 Löcher auf einmal legt das Werkzeug nicht an; dann machst du die Löcher größer oder den Abstand weiter.
+
+Eine KI kann dasselbe über die MCP-Schnittstelle tun, mit `layerling_perforate_face` (siehe das Kapitel [KI mit MCP](chapter:ki-mit-mcp)).
+
+## Eine Fläche heraus- oder hineinziehen
+
+Für eine dickere Wand, eine Erhebung auf einer Fläche oder eine hineingeschnittene Tasche arbeitet das Werkzeug {{ui:faceTool.title}} an einer ebenen Fläche. Es geht auch bei einem importierten STL, an dem es keine Skizze zu ändern gibt. Wähle genau einen Körper aus und klicke in der Gruppe {{ui:editor.group.modify}} der Werkzeugleiste auf {{ui:faceTool.title}}, gleich neben dem Lochmuster. Du kannst auch mit der rechten Maustaste auf den Körper klicken oder es mit [[Strg]]+[[K]] suchen.
+
+1. Klicke eine ebene Fläche des Körpers an. Wie beim Lochmuster zählt die ganze ebene Fläche um deinen Klick; eine gewölbte Fläche geht nicht.
+2. Im Fenster:
+   - **{{ui:faceTool.direction}}:** {{ui:faceTool.direction.out}} für Material auf der Fläche oder {{ui:faceTool.direction.in}} für eine hineingeschnittene Tasche. Eine Tasche geht nicht tiefer als der Körper hinter der Fläche; bei einem ausgehöhlten Körper kann sie trotzdem bis in den Hohlraum reichen.
+   - **{{ui:faceTool.inset}}:** wie weit der neue Umriss innerhalb der Flächenkante bleibt. Nach außen nimmt 0 die ganze Fläche, so wird eine Wand dicker. Öffnungen in der Fläche werden um denselben Betrag größer.
+   - **{{ui:faceTool.radius}}:** rundet jede Ecke des Umrisses, auch die inneren, so endet eine spitze Ecke in einem Bogen. Eine Kerbe, die schmaler als der doppelte Radius ist, schließt sich, und ein Teil der Fläche, der schmaler ist als das Doppelte von Rand und Radius zusammen, fällt weg.
+   - **{{ui:faceTool.depth}}:** wie weit das neue Teil aus der Fläche ragt oder wie tief die Tasche wird.
+3. Das Ergebnis erscheint sofort als Vorschau und ändert sich mit jedem Wert. Mit {{ui:faceTool.repick}} wählst du eine andere Fläche, [[Esc]] schließt das Werkzeug.
+4. Erst {{ui:faceTool.apply}} legt es an.
+
+Was das Werkzeug anlegt, ist ein ganz gewöhnlicher Skizzenkörper, mit dem Körper gruppiert: Nichts ist eingebacken. {{ui:group.edit}} öffnet die Gruppe, und {{ui:inspector.editSketch}} am neuen Teil zeigt den Umriss, dem es folgt. Auf der Ober- oder Unterseite eines schlichten Skizzenkörpers - ein einziger Bereich, nicht gruppiert, gespiegelt, verjüngt, verdreht oder geneigt, ohne Kontur, Schlüsselringloch, Fase oder Verrundung - ist das der eigene Umriss des Körpers, beim Bauen nach innen versetzt, so bleiben seine Linien und Bögen exakt, wo der CAD-Kern sie versetzen kann, für die Kantenwerkzeuge und den STEP-Export. Später in der Größe geändert, behält das Teil seinen Rand. Auf jeder anderen Fläche, auch auf einem importierten Netz, folgt der Umriss den Dreiecken der Fläche, und eine Kurve besteht aus kurzen geraden Stücken. Das Ganze ist ein Schritt für {{ui:editor.tool.undo}}. Um Rand oder Radius später zu ändern, mach den Schritt rückgängig und nimm das Werkzeug noch einmal. Um die obere Kante danach zu runden, nimm {{ui:editor.tool.fillet}} mit {{ui:edge.topEdges}} an der Gruppe als letzten Schritt: Wie jede Kantenbehandlung an einer Gruppe macht sie die Gruppe zu einem Körper.
+
+Eine KI kann dasselbe über die MCP-Schnittstelle tun, mit `layerling_push_face` (siehe das Kapitel [KI mit MCP](chapter:ki-mit-mcp)).
+
 ## Mehrere Teile auf einmal ändern
 
-Sind mehrere Teile ausgewählt, zeigt das Eigenschaften-Feld rechts, wie viele es sind, und bietet an, was für alle zugleich gilt: {{ui:inspector.solid}} oder {{ui:inspector.hole}}, eine Farbe für alle (ein Klick auf {{ui:inspector.solid}} öffnet die Farben) und das Schloss zum Sperren. Ist die Auswahl gemischt, macht ein Klick alle zu Körpern oder alle zu Aussparungen. Gesperrte Teile bleiben, wie sie sind. Maße änderst du an einem einzelnen Teil, mit den Griffen oder mit {{ui:scalePercent.title}}. Körper und Aussparung gehen auch per Rechtsklick oder mit [[S]] und [[H]].
+Sind mehrere Teile ausgewählt, zeigt das Eigenschaften-Feld rechts, wie viele es sind, und bietet an, was für alle zugleich gilt: {{ui:inspector.solid}} oder {{ui:inspector.hole}}, eine Farbe für alle (ein Klick auf {{ui:inspector.solid}} öffnet die Farben) und das Schloss zum Sperren. Ist die Auswahl gemischt, macht ein Klick alle zu Körpern oder alle zu Aussparungen. Ist eines der Teile gesperrt, lässt sich nur das Schloss bedienen. Maße änderst du mit den Griffen, mit {{ui:scalePercent.title}} oder indem du eine Zahl in ein Maßschild tippst. Bei mehreren Teilen ist die Zahl das Maß der ganzen Auswahl: Alle Teile wachsen mit, samt den Abständen dazwischen, wie beim Ziehen am Griff. Körper und Aussparung gehen auch per Rechtsklick oder mit [[S]] und [[H]].
 
 ## Um Prozent skalieren
 
@@ -102,7 +147,7 @@ Bei mehreren Teilen wählst du, wie sie wachsen:
 - **{{ui:scalePercent.mode.together}}:** Die Teile wachsen um ihre gemeinsame Mitte, die Abstände wachsen mit. Das Ganze wird größer, als wäre es ein Teil.
 - **{{ui:scalePercent.mode.each}}:** Jedes Teil wächst an seinem Platz, die Abstände dazwischen bleiben gleich.
 
-Erst {{ui:scalePercent.apply}} ändert den Entwurf, und ein Schritt zurück macht es wieder rückgängig. Gesperrte Teile bleiben, wie sie sind.
+Erst {{ui:scalePercent.apply}} ändert den Entwurf, und ein Schritt zurück macht es wieder rückgängig. Ist ein gesperrtes Teil in der Auswahl, öffnet es sich nicht.
 
 ## Rückgängig machen
 
@@ -110,6 +155,10 @@ Erst {{ui:scalePercent.apply}} ändert den Entwurf, und ein Schritt zurück mach
 
 ## Zurückschauen: die Verlaufsansicht
 
-{{ui:editor.tool.history}}, neben Rückgängig und Wiederherstellen, öffnet einen Blick in deinen Verlauf, ohne etwas zu ändern. Die Arbeitsfläche zeigt den Entwurf, wie er war, und ein Schieber unten geht durch alle Rückgängig-Schritte: ganz rechts der aktuelle Stand, jeder Schritt nach links ein Rückgängig früher, und Stände, die du rückgängig gemacht hast, liegen rechts vom aktuellen. Die Pfeiltasten gehen durch die Stände, [[Esc]] kehrt zum aktuellen Stand zurück. Du kannst die Ansicht derweil drehen und zoomen, aber nichts auswählen oder verschieben; der Entwurf selbst bleibt genau, wie er ist. Verdeckt die Leiste etwas, ziehst du sie an ihrer Titelleiste weg; ein Doppelklick darauf holt sie zurück.
+{{ui:editor.tool.history}}, neben Rückgängig und Wiederherstellen, öffnet einen Blick in deinen Verlauf, ohne etwas zu ändern. Die Arbeitsfläche zeigt den Entwurf, wie er war, und ein Schieber unten geht durch alle Rückgängig-Schritte: ganz rechts der aktuelle Stand, jeder Schritt nach links ein Rückgängig früher, und Stände, die du rückgängig gemacht hast, liegen rechts vom aktuellen. Die Pfeiltasten gehen durch die Stände, [[Esc]] kehrt zum aktuellen Stand zurück. Du kannst die Ansicht derweil drehen und zoomen und Objekte anklicken, um sie zurückzuholen (siehe unten), aber nichts verschieben; der Entwurf selbst bleibt genau, wie er ist. Verdeckt die Leiste etwas, ziehst du sie an ihrer Titelleiste weg; ein Doppelklick darauf holt sie zurück.
 
 Zwei Dinge kannst du aus einem früheren Stand mitnehmen. {{ui:historyView.createProject}} legt diesen Stand als neuen Entwurf in der Übersicht an, benannt nach diesem hier mit der Zeit des Standes in Klammern - bei einem Entwurf, der gespeichert wurde, bevor layerling Zeiten festhielt, steht stattdessen „Kopie“ - und mit dem Verlauf bis dorthin, sodass Rückgängig dort weitergeht. {{ui:historyView.export}} öffnet den gewohnten Export mit diesem Stand als Entwurf, sodass du ihn als STL, 3MF, STEP, Bild oder LYL-Datei mit dem Verlauf bis zu diesem Stand sichern kannst.
+
+Du kannst auch einzelne Objekte in den Entwurf zurückholen. Klicke im gezeigten Stand auf ein Objekt - [[Shift]]+Klick nimmt weitere dazu oder eines wieder heraus, ein Klick ins Leere wählt nichts - und wähle {{ui:historyView.bringBack}}. Die Ansicht schließt sich, und eine Kopie jedes Objekts kommt in den aktuellen Entwurf, genau so, wie es in diesem Stand war, und an der Stelle, an der es dort stand, ausgewählt, neben allem, was der Entwurf jetzt enthält; sonst ändert sich nichts. Das ist ein Schritt, Rückgängig nimmt ihn zurück. So holst du die Fassung eines Teils zurück, das du seitdem geändert oder gelöscht hast. Eine Gruppe kommt als Ganzes; Notizen und Bezugspunkte an einem Objekt bleiben zurück. Sein Name trägt die Zeit dieses Stands, etwa „Würfel (12:32)“, damit er sich leicht von der Fassung unterscheiden lässt, die der Entwurf jetzt hat. Um ein Teil aus einer Gruppe zurückzuholen, wähle die Gruppe aus und wähle {{ui:historyView.openGroup}} oder drücke [[E]], wie im Entwurf: Ihre Teile liegen dann dort, wo das Bearbeiten der Gruppe sie hinlegen würde, bereit zum Auswählen, und die Leiste zeigt, in welcher Gruppe du bist. {{ui:historyView.backOut}} schließt sie wieder. Das ist nur zum Ansehen - Gruppe, Entwurf und Verlauf bleiben, wie sie sind.
+
+{{ui:historyView.delete}} sitzt allein unten links in der Leiste. Nach einer Rückfrage entfernt es jeden früheren Schritt endgültig: Der Entwurf behält den Stand, den er jetzt hat (nicht den gezeigten), Rückgängig hat nichts mehr, wohin es zurückkann, und eine danach gespeicherte Datei enthält keinen Verlauf. Es dient dazu, einen Entwurf ohne seine Vergangenheit weiterzugeben oder die Rückgängig-Schritte neu zu beginnen. Es lässt sich nicht zurücknehmen; um nur eine Datei ohne Verlauf weiterzugeben, wähle beim Export stattdessen {{ui:export.historyNone}}.

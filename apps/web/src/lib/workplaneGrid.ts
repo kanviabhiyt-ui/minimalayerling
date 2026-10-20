@@ -4,14 +4,16 @@ const WORKPLANE_BOUNDARY_EPSILON = 0.0001;
 
 export const WORKPLANE_LINE_ELEVATION = 0;
 export const WORKPLANE_MAJOR_GRID_INTERVAL = 5;
-export const DEFAULT_WORKPLANE_GRID_COLOR = "#919ba8";
+export const DEFAULT_WORKPLANE_GRID_COLOR = "#c08a12";
 /** The light theme's work-area background and workplane surface, which can be changed in the settings. */
-export const DEFAULT_WORKPLANE_BACKGROUND = "#f5f6f8";
-export const DEFAULT_WORKPLANE_SURFACE_COLOR = "#eceff3";
+export const DEFAULT_WORKPLANE_BACKGROUND = "#fbf8f0";
+export const DEFAULT_WORKPLANE_SURFACE_COLOR = "#fdf4dd";
 /** The sketch view's background and grid colour in the light theme, which can be changed in the settings. */
-export const DEFAULT_SKETCH_BACKGROUND = "#fafbfc";
-export const DEFAULT_SKETCH_GRID_COLOR = "#a0a8b3";
-/** Edge lines on every body, when switched on: black like in Tinkercad. */
+export const DEFAULT_SKETCH_BACKGROUND = "#fcfbf8";
+export const DEFAULT_SKETCH_GRID_COLOR = "#d9822b";
+/** The sketch's area under the grid in the light theme (#143). */
+export const DEFAULT_SKETCH_PLATE_COLOR = "#f5f0e7";
+/** Edge lines on every body, when switched on: black like in similar tools. */
 export const DEFAULT_EDGE_LINE_COLOR = "#000000";
 
 /** Width to height of the label texture, and so of the mesh that carries it. */
@@ -64,15 +66,14 @@ export function workplaneLabelLayout(width: number, depth: number): WorkplaneLab
   const labelWidth = Math.min(clampedHeight * WORKPLANE_LABEL_ASPECT, maxLabelWidth);
   const labelHeight = labelWidth / WORKPLANE_LABEL_ASPECT;
   const inset = labelHeight * WORKPLANE_LABEL_INSET_RATIO;
-  // The axis arrows share the front left corner (#182): the name starts after the X arrow and its
-  // letter, as far as the left half of the plate allows.
-  const arrows = axisArrowLayout(safeWidth, safeDepth);
-  const arrowClearance = arrows.length + Math.max(4, arrows.length * 0.3) * 1.3;
+  // The axis arrows share the front left corner, and the name does not make room for them: it starts at
+  // the corner as if they were not there (Stefan, 14.10.2026), so it takes the same small gap from both
+  // edges and leaves as much of the plate free as it can.
   return {
     width: labelWidth,
     height: labelHeight,
     depthOffset: Math.max(0, safeDepth / 2 - inset - labelHeight / 2),
-    lateralOffset: Math.min(0, -labelWidth / 2, -safeWidth / 2 + inset + labelWidth / 2 + arrowClearance),
+    lateralOffset: Math.min(0, -labelWidth / 2, -safeWidth / 2 + inset + labelWidth / 2),
   };
 }
 
@@ -98,7 +99,21 @@ export function workplaneGridPalette(
   theme: ResolvedAppTheme = "light",
   configuredColor: string = DEFAULT_WORKPLANE_GRID_COLOR,
   palette: AppThemePalette = "default",
+  majorColor = "",
 ): WorkplaneGridPalette {
+  const base = baseWorkplaneGridPalette(theme, configuredColor, palette);
+  // The darker lines in a colour of their own (#143); the centre cross and the border take it
+  // too, a little stronger, as similar tools draw them.
+  if (!/^#[0-9a-f]{6}$/i.test(majorColor)) return base;
+  return {
+    ...base,
+    major: { color: majorColor, opacity: theme === "dark" ? 0.8 : 0.9 },
+    axis: { color: majorColor, opacity: 1 },
+    border: { color: majorColor, opacity: 1 },
+  };
+}
+
+function baseWorkplaneGridPalette(theme: ResolvedAppTheme, configuredColor: string, palette: AppThemePalette): WorkplaneGridPalette {
   if (configuredColor.toLowerCase() !== DEFAULT_WORKPLANE_GRID_COLOR) {
     return {
       minor: { color: configuredColor, opacity: theme === "dark" ? 0.42 : 0.38 },
@@ -118,17 +133,17 @@ export function workplaneGridPalette(
   }
   if (theme === "dark") {
     return {
-      minor: { color: "#59616c", opacity: 0.5 },
-      major: { color: "#818b98", opacity: 0.72 },
-      axis: { color: "#bbc2cc", opacity: 0.92 },
-      border: { color: "#a0a8b3", opacity: 0.88 },
+      minor: { color: "#6b5a2a", opacity: 0.5 },
+      major: { color: "#8f7526", opacity: 0.72 },
+      axis: { color: "#c9a23c", opacity: 0.92 },
+      border: { color: "#b08f2f", opacity: 0.88 },
     };
   }
   return {
-    minor: { color: "#bbc2cc", opacity: 0.55 },
-    major: { color: "#919ba8", opacity: 0.7 },
-    axis: { color: "#687280", opacity: 0.88 },
-    border: { color: "#818b98", opacity: 0.9 },
+    minor: { color: "#e0c377", opacity: 0.55 },
+    major: { color: "#c08a12", opacity: 0.7 },
+    axis: { color: "#9c720c", opacity: 0.88 },
+    border: { color: "#b8830f", opacity: 0.9 },
   };
 }
 
@@ -138,6 +153,7 @@ export function workplaneThemePalette(
   configuredGridColor: string = DEFAULT_WORKPLANE_GRID_COLOR,
   palette: AppThemePalette = "default",
   configuredSurface: string = DEFAULT_WORKPLANE_SURFACE_COLOR,
+  configuredMajorColor = "",
 ): WorkplaneThemePalette {
   // The background and the surface colour belong to the light theme; the dark
   // themes keep their own, so a light choice cannot spoil them.
@@ -145,19 +161,19 @@ export function workplaneThemePalette(
     return {
       sceneBackground: "#1e1e1e",
       surface: { color: "#343434", opacity: 0.9 },
-      grid: workplaneGridPalette("dark", configuredGridColor, "graphite"),
+      grid: workplaneGridPalette("dark", configuredGridColor, "graphite", configuredMajorColor),
     };
   }
   return theme === "dark"
     ? {
-        sceneBackground: "#202328",
-        surface: { color: "#343940", opacity: 0.9 },
-        grid: workplaneGridPalette("dark", configuredGridColor),
+        sceneBackground: "#141210",
+        surface: { color: "#332b16", opacity: 0.9 },
+        grid: workplaneGridPalette("dark", configuredGridColor, "default", configuredMajorColor),
       }
     : {
         sceneBackground: configuredBackground,
         surface: { color: configuredSurface, opacity: 0.68 },
-        grid: workplaneGridPalette("light", configuredGridColor),
+        grid: workplaneGridPalette("light", configuredGridColor, "default", configuredMajorColor),
       };
 }
 
@@ -186,10 +202,11 @@ export type WorkplaneGridLayout = {
  * the stronger lines meet the axes whatever the plate measures. Millimetre
  * grids draw a stronger line every fifth, inch grids on every whole inch.
  */
-export function workplaneGridLayout(workspace: { gridBlockSize: number; gridBlockPreset?: string; units?: string }): WorkplaneGridLayout {
+export function workplaneGridLayout(workspace: { gridBlockSize: number; gridBlockPreset?: string; units?: string; gridMajorInterval?: number }): WorkplaneGridLayout {
   const step = Math.min(200, Math.max(1, workspace.gridBlockSize));
   const inches = inchGridPresetMm(workspace.gridBlockPreset ?? "") !== null || workspace.units === "Imperial";
-  if (!inches) return { step, majorInterval: WORKPLANE_MAJOR_GRID_INTERVAL };
+  // A millimetre grid draws its darker line every fifth or, as similar tools, every tenth step (#143).
+  if (!inches) return { step, majorInterval: workspace.gridMajorInterval === 10 ? 10 : WORKPLANE_MAJOR_GRID_INTERVAL };
   const perInch = Math.round(MM_PER_INCH / step);
   const majorInterval = Math.abs(perInch * step - MM_PER_INCH) < 1e-6 && perInch >= 2 ? perInch : step >= MM_PER_INCH - 1e-6 ? 12 : WORKPLANE_MAJOR_GRID_INTERVAL;
   return { step, majorInterval };
@@ -210,6 +227,17 @@ export function centeredWorkplaneGridCoordinates(span: number, step: number): Wo
 }
 
 /** The grid lines across `span` for a layout, each marked as the axis, a major or a minor line. */
+/**
+ * How wide the grid's lines lie on the plate, in millimetres, besides their one-pixel line (#143):
+ * a band that grows as you zoom in, as every grid line does in similar tools, while the pixel line
+ * keeps the grid visible from afar. A twentieth of the grid step for the fine lines, twice that for
+ * the darker ones, so a 1 mm grid gets 0.05 and 0.1 mm.
+ */
+export function workplaneGridBandWidths(step: number) {
+  const minor = Math.min(0.5, Math.max(0.02, (Number.isFinite(step) && step > 0 ? step : 1) * 0.05));
+  return { minor, major: minor * 2 };
+}
+
 export function workplaneGridLines(span: number, layout: WorkplaneGridLayout) {
   const coordinates = centeredWorkplaneGridCoordinates(span, layout.step);
   return coordinates.map(({ coordinate, index }) => ({
@@ -239,7 +267,7 @@ export const DEFAULT_LIGHT_ELEVATION = 52;
 
 /**
  * The main light's position for a direction (#143): the azimuth turns it round the plate, 0° from
- * the front and 90° from the right; the elevation lifts it, 90° straight above as in Tinkercad.
+ * the front and 90° from the right; the elevation lifts it, 90° straight above as in similar tools.
  * Straight above is held a hair off the vertical, so the shadow camera keeps an up direction.
  */
 export function keyLightPosition(azimuth: number, elevation: number, distance = 165) {

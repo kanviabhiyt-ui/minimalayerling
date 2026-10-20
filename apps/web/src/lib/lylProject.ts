@@ -1,13 +1,21 @@
+import { checkedTypefaceData, customFontName, isCustomFontId, textCharacters, typefaceSubset } from "@/lib/customFonts";
+import { customFontEntry, registerCustomFont } from "@/lib/textFonts";
 import { strFromU8, strToU8, unzip, zip, type AsyncZippable } from "fflate";
 import { editorHistoryEntry, hydrateEditorHistoryState, type EditorHistoryEntry } from "@/lib/editorHistory";
 import { normalizePlacementWorkplane, placementWorkplaneIsBase, type PlacementWorkplane } from "@/lib/placementWorkplane";
 import { importedShapeFromObj } from "@/lib/objImport";
 import { normalizeProjectAsset, sha256Hex } from "@/lib/projectAssets";
 import { canonicalizeShape } from "@/lib/workplaneShapes";
+import { normalizeSketchStroke, SKETCH_STROKE_JOINS } from "@/lib/sketchStroke";
+import { normalizeTextEdge } from "@/lib/textEdge";
+import { isTextKeyring } from "@/lib/textGeometry";
 import { normalizeNotes } from "@/lib/workplaneNotes";
+import { normalizeQrSettings } from "@/lib/qrCode";
 import { importedShapeFromStl } from "@/lib/stlImport";
 import { importedShapeFromSvg } from "@/lib/svgImport";
 import { importedShapeFrom3mf } from "@/lib/threemfImport";
+import { normalizeDesignView, readDesignView, type DesignView } from "@/lib/designView";
+import { isSketchKeyring } from "@/lib/sketchKeyring";
 import { isThreadProfile } from "@/lib/threadProfiles";
 import { normalizeSnapGrid, normalizeWorkspaceSettings } from "@/lib/workplaneSettings";
 import type { CadDisplayEdge, GridSize, ProjectAsset, ProjectAssetSourceFormat, SketchOperation, SketchRevolveSettings, WorkplaneNote, WorkplaneShape, WorkplaneWorkspaceSettings } from "@/types/layerling";
@@ -25,7 +33,7 @@ function knownSchema(schema: unknown) {
 export const LYL_FORMAT_VERSION = 2;
 export const LYL_MINIMUM_READER_VERSION = 2;
 export const LYL_OLDEST_READABLE_FORMAT_VERSION = 1;
-export const LYL_CREATED_WITH_VERSION = "1.53.2";
+export const LYL_CREATED_WITH_VERSION = "1.92.2";
 export const LYL_MEDIA_TYPE = "application/vnd.layerling.project+zip";
 
 export const LYL_LIMITS = {
@@ -43,11 +51,11 @@ export const LYL_LIMITS = {
 
 const SHAPE_KINDS = new Set([
   "box", "roundedBox", "cylinder", "slot", "ellipse", "sphere", "sketch", "scribble", "cone", "pyramid", "roof", "text", "roundRoof",
-  "halfSphere", "torus", "tube", "bentTube", "star", "heart", "crescent", "gear", "honeycomb", "hinge", "knurl", "dovetail", "counterbore", "countersink", "teardrop", "thread", "spring", "ring", "wedge", "polygon", "icosahedron", "ruler", "mesh",
+  "halfSphere", "torus", "tube", "bentTube", "star", "heart", "crescent", "gear", "honeycomb", "hinge", "knurl", "dovetail", "counterbore", "countersink", "doubleCountersink", "teardrop", "loft", "thread", "spring", "gridfinity", "ring", "wedge", "polygon", "icosahedron", "ruler", "mesh",
 ]);
 
 const FEATURE_TYPES = new Set([
-  "group", "boolean-subtraction", "boolean-intersection", "mirror", "sketch-extrusion", "sketch-revolve", "fillet", "chamfer", "shell",
+  "group", "boolean-subtraction", "boolean-intersection", "mirror", "sketch-extrusion", "sketch-revolve", "sketch-sweep", "fillet", "chamfer", "chamfillet", "shell", "delete-face",
 ]);
 
 type LylAssetKind = "source" | "derived-mesh" | "brep" | "image" | "display-edges";
@@ -117,6 +125,46 @@ export type LylFeatureV1 = {
   parameters?: Record<string, unknown>;
 };
 
+export type LylFontV1 = { id: string; name: string; typeface: unknown };
+
+/** At most this many fonts of one's own travel with a design. */
+const LYL_MAX_FONTS = 64;
+
+/**
+ * The letters each font of one's own needs in these states: every character of every text that
+ * uses it, in every undo state, so going back in the history still finds its letters.
+ */
+function embeddedFonts(states: WorkplaneShape[][]): LylFontV1[] {
+  const characters = new Map<string, Set<string>>();
+  const visit = (shape: WorkplaneShape) => {
+    if (isCustomFontId(shape.font) && shape.kind === "text") {
+      const used = characters.get(shape.font) ?? new Set<string>();
+      const glyphs = customFontEntry(shape.font)?.data.glyphs as Record<string, unknown> | undefined;
+      textCharacters((shape.text ?? "TEXT").trim() || " ", glyphs).forEach((character) => used.add(character));
+      characters.set(shape.font, used);
+    }
+    shape.groupedShapes?.forEach(visit);
+  };
+  states.forEach((shapes) => shapes.forEach(visit));
+  const fonts: LylFontV1[] = [];
+  for (const [id, used] of characters) {
+    const entry = customFontEntry(id);
+    if (entry) fonts.push({ id, name: entry.name, typeface: typefaceSubset(entry.data, used) });
+  }
+  return fonts.sort((a, b) => a.id.localeCompare(b.id)).slice(0, LYL_MAX_FONTS);
+}
+
+function validateFonts(fonts: unknown) {
+  if (fonts === undefined) return [] as Array<{ id: string; name: string; data: ReturnType<typeof checkedTypefaceData> }>;
+  if (!Array.isArray(fonts) || fonts.length > LYL_MAX_FONTS) throw new Error("project.json has an invalid font list");
+  return fonts.map((raw, index) => {
+    const font = objectRecord(raw, `fonts[${index}]`);
+    if (!isCustomFontId(font.id)) throw new Error(`fonts[${index}].id is invalid`);
+    const name = customFontName(stringValue(font.name, `fonts[${index}].name`), "Font");
+    return { id: font.id, name, data: checkedTypefaceData(font.typeface, `fonts[${index}].typeface`) };
+  });
+}
+
 export type LylProjectDocumentV1 = {
   schema: typeof LYL_SCHEMA_ID | typeof LEGACY_LYL_SCHEMA_ID;
   formatVersion: 1 | 2;
@@ -147,6 +195,12 @@ export type LylProjectDocumentV1 = {
   groups: Array<{ id: string; nodeId: string; objectId: string; memberNodeIds: string[]; operation: string }>;
   workplanes: Array<{ id: string; kind: "base" | "offset"; elevation: number }>;
   exactCad: Array<{ nodeId: string; objectId: string; brepAssetId?: string; importedStepAssetId?: string }>;
+  /**
+   * Fonts of one's own the texts use (#customFonts): only the letters they use, as outlines in the
+   * three.js typeface format - never the font file. Older readers pass over them and draw those
+   * texts in the default font.
+   */
+  fonts?: LylFontV1[];
   editor: {
     workspace: WorkplaneWorkspaceSettings;
     snapGrid: GridSize;
@@ -154,6 +208,8 @@ export type LylProjectDocumentV1 = {
     placementElevation: number;
     placementWorkplane?: PlacementWorkplane;
     sketchPlacementWorkplane?: PlacementWorkplane;
+    /** Where the camera looked when the design was saved (#220); older readers pass over it. */
+    view?: DesignView;
   };
 };
 
@@ -172,6 +228,8 @@ export type LylProjectExportInput = {
   placementElevation: number;
   placementWorkplane?: PlacementWorkplane;
   sketchPlacementWorkplane?: PlacementWorkplane;
+  /** The camera's view; when left out, the one the browser keeps for this design goes in. */
+  view?: DesignView | null;
   compressionLevel?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   /** Weitere Dateien im Paket, etwa der Fehlerbericht; ein Leser uebergeht sie. */
   extraFiles?: Record<string, Uint8Array>;
@@ -192,7 +250,11 @@ export type LylRestoredProject = {
   placementElevation: number;
   placementWorkplane: PlacementWorkplane;
   sketchPlacementWorkplane: PlacementWorkplane;
+  /** The view the design was saved in, when the file has one. */
+  view?: DesignView;
   migratedFromVersion?: number;
+  /** Set when a newer layerling saved the design: its version, for a hint that an update helps. */
+  savedWithNewerVersion?: string;
 };
 
 export type LylProjectPackageSummary = {
@@ -669,6 +731,9 @@ async function serializeShapeNode(
       segments: sketchProfile.segments,
       ...(images.length ? { images } : {}),
       ...(sketchProfile.stroke ? { stroke: sketchProfile.stroke } : {}),
+      ...(sketchProfile.silhouette ? { silhouette: true } : {}),
+      ...(sketchProfile.keyring ? { keyring: sketchProfile.keyring } : {}),
+      ...(sketchProfile.inset ? { inset: sketchProfile.inset } : {}),
     };
   }
 
@@ -793,8 +858,8 @@ function activeProjectIndexes(state: LylStateV1) {
     (node.groupedShapeNodeIds ?? []).forEach(visit);
     let previous: string | undefined;
     if (node.definition.sketchProfile) {
-      const operation = node.definition.sketchOperation === "revolve" ? "revolve" : "extrude";
-      const featureType = operation === "revolve" ? "sketch-revolve" : "sketch-extrusion";
+      const operation = node.definition.sketchOperation === "revolve" ? "revolve" : node.definition.sketchOperation === "sweep" ? "sweep" : "extrude";
+      const featureType = operation === "revolve" ? "sketch-revolve" : operation === "sweep" ? "sketch-sweep" : "sketch-extrusion";
       const featureId = `feature/${safeNodeToken(node.nodeId)}/${featureType}`;
       features.push({
         id: featureId,
@@ -804,7 +869,9 @@ function activeProjectIndexes(state: LylStateV1) {
         dependsOnFeatureIds: [],
         parameters: operation === "revolve"
           ? { ...(node.definition.sketchRevolve as Record<string, unknown> | undefined), axis: "vertical-sketch-axis", mode: "create" }
-          : { depth: node.definition.height, direction: "positive-y", mode: "create" },
+          : operation === "sweep"
+            ? { path: "construction-line", mode: "create" }
+            : { depth: node.definition.height, direction: "positive-y", mode: "create" },
       });
       sketches.push({
         id: `sketch/${safeNodeToken(node.objectId)}`,
@@ -841,7 +908,7 @@ function activeProjectIndexes(state: LylStateV1) {
     }
     const treatments = Array.isArray(node.definition.edgeTreatments) ? node.definition.edgeTreatments as Array<Record<string, unknown>> : [];
     treatments.forEach((treatment, index) => {
-      const type = treatment.kind === "fillet" || treatment.kind === "shell" ? treatment.kind : "chamfer";
+      const type = treatment.kind === "fillet" || treatment.kind === "chamfillet" || treatment.kind === "shell" ? treatment.kind : treatment.kind === "deleteFace" ? "delete-face" : "chamfer";
       const featureId = `feature/${safeNodeToken(node.nodeId)}/${type}/${index}`;
       features.push({
         id: featureId,
@@ -915,6 +982,7 @@ export async function exportLylProject(input: LylProjectExportInput) {
   });
   const builder = new LylArchiveBuilder();
   const stateShapes = exportEntries.map((entry) => entry.shapes);
+  const designFonts = embeddedFonts(stateShapes);
   await builder.addSources(input.assets, referencedSourceAssetIds(stateShapes));
   const sourceAssetsByArchiveId = new Map(builder.assets.filter((asset) => asset.kind === "source").map((asset) => [asset.id, asset]));
   // A state is serialized once and its text remembered on its history entry: the
@@ -961,6 +1029,7 @@ export async function exportLylProject(input: LylProjectExportInput) {
   const indexes = activeProjectIndexes(activeState);
   const now = Date.now();
   const sketchPlacementWorkplane = normalizePlacementWorkplane(input.sketchPlacementWorkplane);
+  const view = input.view === undefined ? readDesignView(input.projectId) : normalizeDesignView(input.view);
   const selectedWorkplaneId = placementWorkplaneIsBase(placementWorkplane) ? "workplane-base" : "workplane-active";
   const document: Omit<LylProjectDocumentV1, "states"> & { states: typeof STATES_PLACEHOLDER } = {
     schema: LYL_SCHEMA_ID,
@@ -986,6 +1055,7 @@ export async function exportLylProject(input: LylProjectExportInput) {
       ...(selectedWorkplaneId === "workplane-active" ? [{ id: "workplane-active" as const, kind: "offset" as const, elevation: placementElevation }] : []),
     ],
     exactCad: indexes.exactCad,
+    ...(designFonts.length ? { fonts: designFonts } : {}),
     editor: {
       workspace: normalizeWorkspaceSettings(input.workspace),
       snapGrid: normalizeSnapGrid(input.snapGrid),
@@ -993,6 +1063,7 @@ export async function exportLylProject(input: LylProjectExportInput) {
       placementElevation,
       placementWorkplane,
       sketchPlacementWorkplane,
+      ...(view ? { view } : {}),
     },
   };
   // The states are already text; put them in where the placeholder stands. The
@@ -1107,7 +1178,16 @@ function validateSketchProfile(value: unknown, label: string) {
     const startId = stringValue(segment.startId, `${label}.segments[${index}].startId`);
     const endId = stringValue(segment.endId, `${label}.segments[${index}].endId`);
     if (!pointIds.has(startId) || !pointIds.has(endId)) throw new Error(`${label} contains a segment with a missing point reference`);
+    if (segment.construction !== undefined && typeof segment.construction !== "boolean") throw new Error(`${label}.segments[${index}].construction must be true or false`);
   });
+  if (profile.silhouette !== undefined && typeof profile.silhouette !== "boolean") throw new Error(`${label}.silhouette must be true or false`);
+  if (profile.keyring !== undefined && !isSketchKeyring(profile.keyring)) throw new Error(`${label}.keyring must be { side, diameter, x, z }`);
+  if (profile.inset !== undefined) {
+    const inset = objectRecord(profile.inset, `${label}.inset`);
+    const distance = finiteNumber(inset.distance, `${label}.inset.distance`);
+    const radius = finiteNumber(inset.radius, `${label}.inset.radius`);
+    if (distance < 0 || radius < 0 || distance > 1e6 || radius > 1e6) throw new Error(`${label}.inset is outside the supported range`);
+  }
 }
 
 const BENT_TUBE_PROFILE_VALUES = new Set(["round", "square", "hexagon", "octagon"]);
@@ -1170,6 +1250,51 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   if (definition.importedMesh || definition.groupedShapes || definition.edgeTreatmentHistory || definition.cadBrep) {
     throw new Error(`${label} contains inline package-only geometry fields`);
   }
+  if (definition.formulas !== undefined) {
+    // The calculations typed into number fields (#180): short texts by field id, nothing else.
+    const formulas = objectRecord(definition.formulas, `${label}.formulas`);
+    for (const [field, text] of Object.entries(formulas)) {
+      if (typeof text !== "string" || text.length > 80) throw new Error(`${label}.formulas.${field} must be a short text`);
+    }
+  }
+  // A text's fill mode (#215): a stroke like a sketch's, and the silhouette switch.
+  if (definition.textStroke !== undefined && !normalizeSketchStroke(definition.textStroke)) {
+    throw new Error(`${label}.textStroke must be a stroke with a width above 0`);
+  }
+  if (definition.textSilhouette !== undefined && typeof definition.textSilhouette !== "boolean") {
+    throw new Error(`${label}.textSilhouette must be true or false`);
+  }
+  if (definition.textStretch !== undefined && typeof definition.textStretch !== "boolean") {
+    throw new Error(`${label}.textStretch must be true or false`);
+  }
+  // The space between a text's letters (#594), in per cent of the letter size.
+  if (definition.textSpacing !== undefined && !(typeof definition.textSpacing === "number" && Number.isFinite(definition.textSpacing) && definition.textSpacing >= -50 && definition.textSpacing <= 300)) {
+    throw new Error(`${label}.textSpacing must be a number from -50 to 300`);
+  }
+  // The top edge of a text's letters (#225): round or chamfer, with a size.
+  if (definition.textEdge !== undefined && !normalizeTextEdge(definition.textEdge)) {
+    throw new Error(`${label}.textEdge must be a round or chamfer edge with a size`);
+  }
+  if (definition.layeredText !== undefined && typeof definition.layeredText !== "boolean") {
+    throw new Error(`${label}.layeredText must be true or false`);
+  }
+  if (definition.layeredIcon !== undefined && typeof definition.layeredIcon !== "boolean") {
+    throw new Error(`${label}.layeredIcon must be true or false`);
+  }
+  // A QR code's settings (#553): a text and known choices. Old projects have none.
+  if (definition.qrCode !== undefined && !normalizeQrSettings(definition.qrCode)) {
+    throw new Error(`${label}.qrCode must hold the code's text`);
+  }
+  // The corners of a text's line (#215): a layer of a name tag can be bevelled or sharp now, so an
+  // unknown corner is refused rather than read as sharp.
+  const textJoin = (definition.textStroke as { join?: unknown } | undefined)?.join;
+  if (textJoin !== undefined && !SKETCH_STROKE_JOINS.includes(textJoin as never)) {
+    throw new Error(`${label}.textStroke.join must be miter, round or bevel`);
+  }
+  // A name tag's key ring hole (#215): a known side, a diameter within range, how far beyond the letters it sits.
+  if (definition.textKeyring !== undefined && !isTextKeyring(definition.textKeyring)) {
+    throw new Error(`${label}.textKeyring must be a side (left, right or top), a diameter of 1 to 20 mm and an offset`);
+  }
   if (definition.parametricSource !== undefined) {
     // Was der Koerper vor dem Drehen war. Fehlt oder stimmt hier etwas nicht,
     // ist der Koerper immer noch da - nur seine Bauwerte waeren nicht mehr zu
@@ -1185,12 +1310,13 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     }
   }
   if (definition.sketchProfile) validateSketchProfile(definition.sketchProfile, `${label}.sketchProfile`);
-  if (definition.sketchOperation !== undefined && definition.sketchOperation !== "extrude" && definition.sketchOperation !== "revolve") {
+  if (definition.sketchOperation !== undefined && definition.sketchOperation !== "extrude" && definition.sketchOperation !== "revolve" && definition.sketchOperation !== "sweep") {
     throw new Error(`${label}.sketchOperation is invalid`);
   }
   if (definition.sketchRevolve !== undefined) {
     const settings = objectRecord(definition.sketchRevolve, `${label}.sketchRevolve`);
     ["startAngle", "sweepAngle", "sides", "quality"].forEach((field) => finiteNumber(settings[field], `${label}.sketchRevolve.${field}`));
+    if (settings.pitch !== undefined) finiteNumber(settings.pitch, `${label}.sketchRevolve.pitch`);
   }
   if (kind === "thread") {
     // Fehlende Werte sind erlaubt: der Geometriebauer setzt dann seine
@@ -1224,6 +1350,18 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       const threadBoltClearance = finiteNumber(definition.threadBoltClearance, `${label}.threadBoltClearance`);
       if (threadBoltClearance < 0 || threadBoltClearance > 1) throw new Error(`${label}.threadBoltClearance is outside the supported range`);
     }
+    if (definition.threadAxialClearance !== undefined) {
+      const threadAxialClearance = finiteNumber(definition.threadAxialClearance, `${label}.threadAxialClearance`);
+      if (threadAxialClearance < 0 || threadAxialClearance > 1) throw new Error(`${label}.threadAxialClearance is outside the supported range`);
+    }
+    if (definition.threadDepth !== undefined) {
+      const threadDepth = finiteNumber(definition.threadDepth, `${label}.threadDepth`);
+      if (threadDepth <= 0 || threadDepth > 480) throw new Error(`${label}.threadDepth is outside the supported range`);
+    }
+    if (definition.threadFlankAngle !== undefined) {
+      const threadFlankAngle = finiteNumber(definition.threadFlankAngle, `${label}.threadFlankAngle`);
+      if (threadFlankAngle < 10 || threadFlankAngle > 90) throw new Error(`${label}.threadFlankAngle is outside the supported range`);
+    }
     if (definition.threadQuality !== undefined) {
       const threadQuality = finiteNumber(definition.threadQuality, `${label}.threadQuality`);
       if (!Number.isInteger(threadQuality) || threadQuality < 12 || threadQuality > 96) {
@@ -1233,6 +1371,10 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     if (definition.threadHeadHeight !== undefined) {
       const threadHeadHeight = finiteNumber(definition.threadHeadHeight, `${label}.threadHeadHeight`);
       if (threadHeadHeight < 0 || threadHeadHeight > 480) throw new Error(`${label}.threadHeadHeight is outside the supported range`);
+    }
+    if (definition.threadChamferBottom !== undefined) {
+      const threadChamferBottom = finiteNumber(definition.threadChamferBottom, `${label}.threadChamferBottom`);
+      if (threadChamferBottom < 0 || threadChamferBottom > 480) throw new Error(`${label}.threadChamferBottom is outside the supported range`);
     }
     if (definition.threadChamfer !== undefined) {
       const threadChamfer = finiteNumber(definition.threadChamfer, `${label}.threadChamfer`);
@@ -1286,7 +1428,11 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       const centerHoleSize = finiteNumber(definition.centerHoleSize, `${label}.centerHoleSize`);
       if (centerHoleSize < 0) throw new Error(`${label}.centerHoleSize cannot be negative`);
     }
-    if (!["spur", "helical", "bevel"].includes(definition.gearType as string)) throw new Error(`${label}.gearType is invalid`);
+    if (!["spur", "helical", "herringbone", "bevel", "internal", "rack"].includes(definition.gearType as string)) throw new Error(`${label}.gearType is invalid`);
+    if (definition.gearRim !== undefined) {
+      const rim = finiteNumber(definition.gearRim, `${label}.gearRim`);
+      if (rim <= 0) throw new Error(`${label}.gearRim must be positive`);
+    }
     if (definition.helixAngle !== undefined) {
       const helixAngle = finiteNumber(definition.helixAngle, `${label}.helixAngle`);
       if (helixAngle < -45 || helixAngle > 45) throw new Error(`${label}.helixAngle is outside the supported range`);
@@ -1296,6 +1442,15 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       if (!Number.isInteger(helixQuality) || helixQuality < 4 || helixQuality > 32) {
         throw new Error(`${label}.helixQuality is outside the supported range`);
       }
+    }
+    if (definition.gearProfile !== undefined && !["involute", "round", "simple"].includes(definition.gearProfile as string)) throw new Error(`${label}.gearProfile is invalid`);
+    if (definition.gearPressureAngle !== undefined) {
+      const pressureAngle = finiteNumber(definition.gearPressureAngle, `${label}.gearPressureAngle`);
+      if (pressureAngle < 14.5 || pressureAngle > 30) throw new Error(`${label}.gearPressureAngle is outside the supported range`);
+    }
+    if (definition.gearBacklash !== undefined) {
+      const backlash = finiteNumber(definition.gearBacklash, `${label}.gearBacklash`);
+      if (backlash < 0 || backlash > 2) throw new Error(`${label}.gearBacklash is outside the supported range`);
     }
   }
   if (kind === "star") {
@@ -1352,7 +1507,7 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       }
     }
   }
-  if (kind === "counterbore" || kind === "countersink") {
+  if (kind === "counterbore" || kind === "countersink" || kind === "doubleCountersink") {
     // Lenient on purpose: the geometry clamps the values itself; only nonsense is refused.
     for (const key of ["screwHoleShaft", "screwHoleHeadDepth", "screwHoleAngle"] as const) {
       if (definition[key] === undefined) continue;
@@ -1367,8 +1522,26 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       const value = finiteNumber(definition[key], `${label}.${key}`);
       if (value < 0 || value > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
     }
-    if (definition.knurlPattern !== undefined && definition.knurlPattern !== "straight" && definition.knurlPattern !== "diamond") {
-      throw new Error(`${label}.knurlPattern must be straight or diamond`);
+    if (definition.knurlPattern !== undefined && definition.knurlPattern !== "straight" && definition.knurlPattern !== "diamond" && definition.knurlPattern !== "round") {
+      throw new Error(`${label}.knurlPattern must be straight, diamond or round`);
+    }
+  }
+  if (kind === "gridfinity") {
+    // The size is rounded to whole grid units on loading, and the geometry clamps the label shelf's, the finger scoop's and the floor's values; only nonsense is refused.
+    if (definition.gridfinityType !== undefined && definition.gridfinityType !== "bin" && definition.gridfinityType !== "baseplate") {
+      throw new Error(`${label}.gridfinityType is invalid`);
+    }
+    for (const key of ["gridfinityLip", "gridfinityMagnets", "gridfinityHalfGrid", "gridfinityLabelBack", "gridfinityLabelFront", "gridfinityLabelLeft", "gridfinityLabelRight", "gridfinityScoopBack", "gridfinityScoopFront", "gridfinityScoopLeft", "gridfinityScoopRight", "hingePinless"] as const) {
+      if (definition[key] !== undefined && typeof definition[key] !== "boolean") throw new Error(`${label}.${key} must be true or false`);
+    }
+    for (const key of ["gridfinityLabelBackWidth", "gridfinityLabelBackLength", "gridfinityLabelBackOffset", "gridfinityLabelFrontWidth", "gridfinityLabelFrontLength", "gridfinityLabelFrontOffset", "gridfinityLabelLeftWidth", "gridfinityLabelLeftLength", "gridfinityLabelLeftOffset", "gridfinityLabelRightWidth", "gridfinityLabelRightLength", "gridfinityLabelRightOffset", "gridfinityLabelCornerSize", "gridfinityScoopRadius", "gridfinityFloorHeight"] as const) {
+      if (definition[key] === undefined) continue;
+      const value = finiteNumber(definition[key], `${label}.${key}`);
+      // Only an offset runs both ways along a wall.
+      if ((!key.endsWith("Offset") && value < 0) || Math.abs(value) > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
+    }
+    if (definition.gridfinityLabelCorner !== undefined && definition.gridfinityLabelCorner !== "round" && definition.gridfinityLabelCorner !== "chamfer") {
+      throw new Error(`${label}.gridfinityLabelCorner is invalid`);
     }
   }
   if (kind === "hinge") {
@@ -1377,6 +1550,24 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       if (definition[key] === undefined) continue;
       const value = finiteNumber(definition[key], `${label}.${key}`);
       if (value < 0 || value > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
+    }
+  }
+  if (kind === "slot" && definition.slotEndRatio !== undefined) {
+    const ratio = finiteNumber(definition.slotEndRatio, `${label}.slotEndRatio`);
+    if (ratio <= 0 || ratio > 1) throw new Error(`${label}.slotEndRatio is outside the supported range`);
+  }
+  if (kind === "loft") {
+    // Lenient on purpose: the geometry clamps the values itself; only nonsense is refused.
+    for (const key of ["loftBottomWidth", "loftBottomDepth", "loftTopWidth", "loftTopDepth", "loftBottomCorner", "loftTopCorner", "loftBottomSides", "loftTopSides", "loftOffsetX", "loftOffsetZ", "loftWall", "loftTwist", "loftTiltX", "loftTiltZ", "loftSmooth"] as const) {
+      if (definition[key] === undefined) continue;
+      const value = finiteNumber(definition[key], `${label}.${key}`);
+      if (Math.abs(value) > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
+    }
+    for (const key of ["loftBottomOutline", "loftTopOutline"] as const) {
+      const value = definition[key];
+      if (value !== undefined && value !== "round" && value !== "rectangle" && value !== "polygon") {
+        throw new Error(`${label}.${key} must be round, rectangle or polygon`);
+      }
     }
   }
   if (kind === "dovetail") {
@@ -1420,7 +1611,7 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     }
     if (definition.roundedBoxQuality !== undefined) {
       const roundedBoxQuality = finiteNumber(definition.roundedBoxQuality, `${label}.roundedBoxQuality`);
-      if (!Number.isInteger(roundedBoxQuality) || roundedBoxQuality < 4 || roundedBoxQuality > 64) {
+      if (!Number.isInteger(roundedBoxQuality) || roundedBoxQuality < 1 || roundedBoxQuality > 64) {
         throw new Error(`${label}.roundedBoxQuality is outside the supported range`);
       }
     }
@@ -1484,6 +1675,7 @@ async function validateDocumentAndAssets(raw: unknown, files: ArchiveFiles) {
     throw new Error("project.json is missing assets, states, or history");
   }
   if (document.states.length === 0 || document.states.length > LYL_LIMITS.states) throw new Error("Project contains an invalid number of states");
+  validateFonts(document.fonts);
 
   const assetById = new Map<string, LylAssetRecordV1>();
   const assetPaths = new Set<string>();
@@ -1771,6 +1963,7 @@ async function restoreV1(document: LylProjectDocumentV1, assetById: Map<string, 
   const notes = restoredNotes.get(document.sceneStateId) ?? [];
   const placementWorkplane = normalizePlacementWorkplane(document.editor.placementWorkplane, document.editor.placementElevation);
   const hydrated = hydrateEditorHistoryState(shapes, history, document.history.index, "unlimited", notes, placementWorkplane);
+  const restoredView = normalizeDesignView(document.editor.view);
   if (hydrated.entries.length !== history.length || hydrated.index !== document.history.index) throw new Error("Undo history could not be restored without data loss");
   return {
     sourceProjectId: document.metadata.projectId,
@@ -1787,6 +1980,7 @@ async function restoreV1(document: LylProjectDocumentV1, assetById: Map<string, 
     placementElevation: document.editor.placementElevation,
     placementWorkplane: normalizePlacementWorkplane(document.editor.placementWorkplane, document.editor.placementElevation),
     sketchPlacementWorkplane: normalizePlacementWorkplane(document.editor.sketchPlacementWorkplane),
+    ...(restoredView ? { view: restoredView } : {}),
     ...(document.formatVersion < LYL_FORMAT_VERSION ? { migratedFromVersion: document.formatVersion } : {}),
   } satisfies LylRestoredProject;
 }
@@ -1851,6 +2045,31 @@ function projectInputBytes(input: ArrayBuffer | Uint8Array) {
   return bytes;
 }
 
+/** Whether version `saved` (like "1.58.0") is newer than `current`. Anything unreadable is not. */
+export function isNewerLayerlingVersion(saved: unknown, current: string) {
+  if (typeof saved !== "string") return false;
+  const parts = (value: string) => value.split(/[.-]/).slice(0, 3).map((part) => Number.parseInt(part, 10));
+  const a = parts(saved);
+  const b = parts(current);
+  if (a.some((part) => !Number.isFinite(part))) return false;
+  for (let index = 0; index < 3; index += 1) {
+    if ((a[index] ?? 0) !== (b[index] ?? 0)) return (a[index] ?? 0) > (b[index] ?? 0);
+  }
+  return false;
+}
+
+/**
+ * A design saved by a newer layerling may hold what this one does not know yet - a new shape,
+ * a new setting, fonts of one's own. Where that stops it from opening, the reason says so, with
+ * both versions, instead of the bare technical one (userErrors.ts turns it into the user's
+ * language).
+ */
+function newerDesignError(saved: unknown, error: unknown) {
+  if (!isNewerLayerlingVersion(saved, LYL_CREATED_WITH_VERSION)) return error;
+  const detail = error instanceof Error ? error.message : String(error);
+  return new Error(`This design was saved with layerling ${saved as string}, newer than this layerling ${LYL_CREATED_WITH_VERSION}, and holds something this version does not know yet (${detail})`);
+}
+
 async function readPackagedLyl(bytes: Uint8Array) {
   inspectZipBeforeExpansion(bytes);
   let files: ArchiveFiles;
@@ -1865,7 +2084,11 @@ async function readPackagedLyl(bytes: Uint8Array) {
   } catch {
     throw new Error("project.json is malformed");
   }
-  return { files, validated: await validateDocumentAndAssets(raw, files) };
+  try {
+    return { files, validated: await validateDocumentAndAssets(raw, files) };
+  } catch (error) {
+    throw newerDesignError((raw as { createdWithVersion?: unknown } | null)?.createdWithVersion, error);
+  }
 }
 
 export async function inspectLylProjectPackage(input: ArrayBuffer | Uint8Array): Promise<LylProjectPackageSummary> {
@@ -1902,5 +2125,16 @@ export async function importLylProject(input: ArrayBuffer | Uint8Array, options:
   }
 
   const { files, validated } = await readPackagedLyl(bytes);
-  return restoreV1(validated.document, validated.assetById, files, options);
+  // The letters a design brought along: its texts draw in their own font, even where the font
+  // is not installed. A complete font kept in this browser wins over them.
+  validateFonts(validated.document.fonts).forEach((font) => registerCustomFont(font, false));
+  const savedWith = validated.document.createdWithVersion;
+  let restored: LylRestoredProject;
+  try {
+    restored = await restoreV1(validated.document, validated.assetById, files, options);
+  } catch (error) {
+    throw newerDesignError(savedWith, error);
+  }
+  // Opened, but saved by a newer layerling: what it added may look different here.
+  return isNewerLayerlingVersion(savedWith, LYL_CREATED_WITH_VERSION) ? { ...restored, savedWithNewerVersion: savedWith } : restored;
 }

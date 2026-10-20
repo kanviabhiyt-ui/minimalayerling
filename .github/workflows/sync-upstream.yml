@@ -1,0 +1,54 @@
+name: Track Layerling updates
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  open-sync-pull-request:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch the Layerling source
+        run: |
+          git remote add layerling-upstream https://github.com/henmedia/layerling.git || git remote set-url layerling-upstream https://github.com/henmedia/layerling.git
+          git fetch --tags layerling-upstream main
+
+      - name: Prepare an upstream sync branch
+        id: sync
+        env:
+          UPSTREAM: layerling-upstream/main
+        run: |
+          VERSION="$(git describe --tags --abbrev=0 "$UPSTREAM")"
+          BRANCH="automation/layerling-${VERSION}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor "$UPSTREAM" HEAD; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout -B "$BRANCH"
+          git config user.name "minimalayerling updater"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-ff --no-edit "$UPSTREAM"
+          git push --force-with-lease origin "$BRANCH"
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open a reviewable update pull request
+        if: steps.sync.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.sync.outputs.version }}
+          BRANCH: ${{ steps.sync.outputs.branch }}
+        run: |
+          gh pr create --base main --head "$BRANCH" \
+            --title "Sync Layerling $VERSION" \
+            --body "Updates minimalayerling from the Layerling $VERSION source release. Review the visual layer and desktop checks before merging."

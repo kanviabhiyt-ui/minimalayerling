@@ -16,10 +16,12 @@ const STEPS = [
  */
 const MORE = [
   ["welcome.moreHollowTitle", "welcome.moreHollowBody"],
+  ["welcome.moreDeleteFaceTitle", "welcome.moreDeleteFaceBody"],
   ["welcome.moreSplitTitle", "welcome.moreSplitBody"],
   ["welcome.moreSketchTitle", "welcome.moreSketchBody"],
   ["welcome.moreLibraryTitle", "welcome.moreLibraryBody"],
   ["welcome.morePatternTitle", "welcome.morePatternBody"],
+  ["welcome.moreHolePatternTitle", "welcome.moreHolePatternBody"],
   ["welcome.moreBundleTitle", "welcome.moreBundleBody"],
   ["welcome.moreWorkplaneTitle", "welcome.moreWorkplaneBody"],
   ["welcome.morePlaceTitle", "welcome.morePlaceBody"],
@@ -29,6 +31,7 @@ const MORE = [
   ["welcome.morePivotTitle", "welcome.morePivotBody"],
   ["welcome.moreLayFlatTitle", "welcome.moreLayFlatBody"],
   ["welcome.moreMeasureTitle", "welcome.moreMeasureBody"],
+  ["welcome.moreSaveTitle", "welcome.moreSaveBody"],
   ["welcome.moreBackupTitle", "welcome.moreBackupBody"],
   ["welcome.morePrintersTitle", "welcome.morePrintersBody"],
   ["welcome.moreImportTitle", "welcome.moreImportBody"],
@@ -38,10 +41,11 @@ const MORE = [
   ["welcome.moreSearchTitle", "welcome.moreSearchBody"],
   ["welcome.moreSimplifyTitle", "welcome.moreSimplifyBody"],
   ["welcome.moreHistoryTitle", "welcome.moreHistoryBody"],
+  ["welcome.moreDrawingTitle", "welcome.moreDrawingBody"],
   ["welcome.moreLookTitle", "welcome.moreLookBody"],
 ] as const satisfies ReadonlyArray<readonly [MessageKey, MessageKey]>;
 
-/** What Tinkercad cannot do: the short list that follows the switch note. */
+/** What andere Programme cannot do: the short list that follows the switch note. */
 const GAPS = [
   "welcome.gap1",
   "welcome.gap2",
@@ -54,7 +58,9 @@ const GAPS = [
 ] as const satisfies ReadonlyArray<MessageKey>;
 
 /** The body of the welcome panel on the start page. */
-export function WelcomeGuideBody({ tr }: { tr: Translate }) {
+export function WelcomeGuideBody({ tr, offline = true }: { tr: Translate; offline?: boolean }) {
+  // Where no service worker can run (the Docker image, a plain-http address) the page must not promise "works offline" (#571).
+  const more = MORE.filter(([title]) => offline || title !== "welcome.moreOfflineTitle");
   return (
     <>
       <p>{tr("welcome.lead")}</p>
@@ -80,7 +86,7 @@ export function WelcomeGuideBody({ tr }: { tr: Translate }) {
       <div className="dashboard-welcome-more">
         <h3>{tr("welcome.moreTitle")}</h3>
         <ul>
-          {MORE.map(([title, body]) => (
+          {more.map(([title, body]) => (
             <li key={title}>
               <strong>{tr(title)}:</strong> {tr(body)}
             </li>

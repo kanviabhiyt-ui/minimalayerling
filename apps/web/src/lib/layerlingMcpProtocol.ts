@@ -6,7 +6,8 @@ export const LAYERLING_MCP_HEARTBEAT_MS = 5_000;
 export const LAYERLING_MCP_LONG_POLL_TIMEOUT_MS = 25_000;
 export const LAYERLING_MCP_POLL_RETRY_MS = 1_000;
 
-export type LayerlingMcpViewFace = "current" | "home" | "top" | "bottom" | "front" | "back" | "right" | "left";
+/** A face, or an edge or corner as faces joined with "-" ("front-right", "front-right-top"), as the view cube offers them. */
+export type LayerlingMcpViewFace = "current" | "home" | "top" | "bottom" | "front" | "back" | "right" | "left" | `${string}-${string}`;
 
 export type LayerlingMcpShapeSummary = {
   id: string;
@@ -94,6 +95,10 @@ export type LayerlingMcpCommandName =
   | "update_object"
   | "align_objects"
   | "lay_flat"
+  | "place_on_face"
+  | "perforate_face"
+  | "sweep_sketch"
+  | "push_face"
   | "scale_objects"
   | "mate_faces"
   | "open_group"
@@ -112,6 +117,8 @@ export type LayerlingMcpCommandName =
   | "delete_custom_shape"
   | "list_edges"
   | "apply_edge_treatment"
+  | "list_faces"
+  | "delete_faces"
   | "hollow_object"
   | "array_objects"
   | "inspect_errors"
@@ -122,11 +129,21 @@ export type LayerlingMcpCommandName =
   | "show_overhangs"
   | "measure_section"
   | "bundle_objects"
+  | "layer_text"
+  | "layer_icon"
+  | "create_qr_code"
   | "set_section_view"
   | "set_history_view"
+  | "restore_from_history"
+  | "clear_history"
   | "show_workplane"
   | "export_section_svg"
+  | "export_drawing"
+  | "export_mesh"
+  | "save_project"
   | "import_file"
+  | "add_font"
+  | "list_fonts"
   | "set_workplane"
   | "capture_image";
 

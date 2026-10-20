@@ -29,7 +29,7 @@ project.lyl
 - `states`: explicit root node IDs and editable object graphs for the active scene and undo/redo states
 - `history`: ordered state references, selection per state, the time each state was recorded (`recordedAt`, ISO 8601, optional - older packages carry none), and current undo/redo index
 - `sketches`: sketch/extrusion indexes
-- `features`: supported group, subtraction, intersection, mirror, sketch-extrusion, fillet, and chamfer operations used by the active project
+- `features`: supported group, subtraction, intersection, mirror, sketch-extrusion, sketch-revolve, sketch-sweep, fillet, chamfer, and delete-face operations used by the active project
 - `groups`: explicit parent/member references and operation type
 - `workplanes`: base and selected offset workplanes
 - `exactCad`: objects with exact B-Rep or imported STEP sources
@@ -83,5 +83,5 @@ Future schema changes should add a version-to-version migration, run validation 
 - layerling currently bakes the displayed result of booleans and edge treatments. `.lyl` preserves the operands, group hierarchy, feature metadata, reversible history, exact B-Rep where available, and a derived-result cache; it does not add a new live parametric feature editor that the application does not yet have.
 - The current workplane system stores a base plane plus numeric offset. It does not expose persistent associative face-workplane references, so `.lyl` cannot preserve an association that the editor itself does not model.
 - Geometric sketch constraints and dimensions are not yet part of layerling's sketch data model. Existing points, segments, curve handles, profiles, and extrusion depth are preserved exactly.
-- Camera position is intentionally omitted because the current project persistence system does not own it. It can be added as optional editor state in a compatible future version.
+- The camera is stored as optional editor state, `editor.view` (#220): `orthographic`, `position`, `target`, `up` and `zoom`. It is not part of the undo history; a reader that does not know it passes over it, and a file without it opens in the standard view.
 - OBJ is currently an export format, not an import format. An OBJ source-asset record is reserved in the schema for future import support.

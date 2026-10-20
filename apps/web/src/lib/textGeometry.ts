@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
-import { textFont } from "@/lib/textFonts";
+import { Font } from "three/examples/jsm/loaders/FontLoader.js";
+import { shapeText, textNeedsShaping } from "@/lib/arabicShaping";
+import { normalizeSketchStroke } from "@/lib/sketchStroke";
+import { customFontRevision, ensureJapaneseGlyphs, textFont } from "@/lib/textFonts";
 import { shapeDepth, shapeWidth } from "@/lib/workplaneShapes";
-import type { WorkplaneShape } from "@/types/layerling";
+import type { TextKeyring, TextKeyringSide, WorkplaneShape } from "@/types/layerling";
 
 /** Font size the straight text is laid out at before it is fitted into its box. */
 const LAYOUT_SIZE = 20;
@@ -19,14 +21,72 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function textOf(shape: Pick<WorkplaneShape, "text">) {
-  return (shape.text ?? "TEXT").trim() || " ";
+  const text = (shape.text ?? "TEXT").trim() || " ";
+  // Kana or kanji: fetch the Japanese face if it is not here yet; the text is drawn again when it is.
+  ensureJapaneseGlyphs(text);
+  return text;
+}
+
+/**
+ * The characters the typeface draws for a text, left to right: Arabic and Hebrew shaped and
+ * turned round (#294) with the forms this typeface has, anything else as typed.
+ */
+export function displayTextOf(shape: Pick<WorkplaneShape, "text" | "font">) {
+  const text = textOf(shape);
+  if (!textNeedsShaping(text)) return text;
+  const glyphs = (textFont(shape.font ?? "Multilanguage").data as { glyphs?: Record<string, unknown> }).glyphs ?? {};
+  return shapeText(text, (char) => Boolean(glyphs[char]));
+}
+
+/** The space between letters (#594), in per cent of the letter size, either way. */
+export const MIN_TEXT_SPACING = -50;
+export const MAX_TEXT_SPACING = 300;
+
+/** The spacing a shape asks for, in per cent: 0 when it has none. */
+export function textSpacingOf(shape: Pick<WorkplaneShape, "textSpacing">): number {
+  const value = Number(shape.textSpacing);
+  return Number.isFinite(value) ? clamp(value, MIN_TEXT_SPACING, MAX_TEXT_SPACING) : 0;
+}
+
+const spacedFonts = new WeakMap<Font, Map<number, Font>>();
+
+/**
+ * The typeface with every glyph's advance widened or narrowed by `percent` of the letter size (#594). The layout of
+ * three.js moves the pen by each glyph's own advance, so a copy of the font with those advances changed is the one
+ * place the spacing has to enter: the straight line, its measure and the curved text all read it from there.
+ */
+export function spacedFont(font: Font, percent: number): Font {
+  if (!percent) return font;
+  let byPercent = spacedFonts.get(font);
+  if (!byPercent) {
+    byPercent = new Map();
+    spacedFonts.set(font, byPercent);
+  }
+  const known = byPercent.get(percent);
+  if (known) return known;
+  const data = font.data as unknown as { resolution?: number; glyphs?: Record<string, { ha?: number }> };
+  const extra = ((data.resolution || 1000) * percent) / 100;
+  const glyphs: Record<string, unknown> = {};
+  Object.entries(data.glyphs ?? {}).forEach(([char, glyph]) => {
+    glyphs[char] = { ...glyph, ha: (glyph.ha ?? 0) + extra };
+  });
+  const made = new Font({ ...(font.data as object), glyphs } as ConstructorParameters<typeof Font>[0]);
+  byPercent.set(percent, made);
+  return made;
+}
+
+/** The typeface a shape's text is laid out with: its font, with its spacing. */
+export function textLayoutFont(shape: Pick<WorkplaneShape, "font" | "text" | "textSpacing">): Font {
+  // Arabic and Hebrew letters join up and read from the right: a gap between them would break the words (#594).
+  const spaced = textNeedsShaping(shape.text ?? "") ? 0 : textSpacingOf(shape);
+  return spacedFont(textFont(shape.font ?? "Multilanguage"), spaced);
 }
 
 function textOptions(shape: WorkplaneShape, size: number) {
   const bevel = clamp(shape.bevel ?? 0, 0, 8);
   const fontName = shape.font ?? "Multilanguage";
   return {
-    font: textFont(fontName),
+    font: textLayoutFont(shape),
     size,
     depth: shape.height,
     curveSegments: fontName === "Stencil" ? 1 : 8,
@@ -62,6 +122,158 @@ function curvedSize(shape: WorkplaneShape) {
 }
 
 /**
+ * How far a fill mode (#215) reaches out beyond the letters: a stroke outside or the widened
+ * letters by the line width, a centred stroke by half of it. The shape's box is the box of the
+ * whole body, so the letters are fitted into the box less this reach all round.
+ */
+export function textFillExtent(shape: Pick<WorkplaneShape, "textStroke">): number {
+  const stroke = normalizeSketchStroke(shape.textStroke);
+  if (!stroke) return 0;
+  return stroke.align === "outside" || stroke.align === "grow" ? stroke.width : stroke.align === "center" ? stroke.width / 2 : 0;
+}
+
+export const TEXT_KEYRING_SIDES: readonly TextKeyringSide[] = ["left", "right", "top"];
+/**
+ * The ear of a name tag's key ring hole (#215), as the tab plazmabokor measured on a printed one:
+ * 6.5 mm wide round a 3 mm hole - a 1.75 mm wall either side - its far end a half circle round
+ * the hole. The hole's edge is 2 mm beyond the bottom layer, so the tab sticks out 6.75 mm. The
+ * walls and that distance stay as they are; the tab grows with the hole.
+ */
+export const DEFAULT_KEYRING_DIAMETER = 3;
+export const MIN_KEYRING_DIAMETER = 1;
+export const MAX_KEYRING_DIAMETER = 20;
+export const KEYRING_TAB_WALL = 1.75;
+export const KEYRING_HOLE_EDGE_DISTANCE = 2;
+/** A hole sits off the letters' box by up to this much either way: inside it where the letters are thin in the tab's band. */
+export const MAX_KEYRING_OFFSET = 1000;
+
+export function normalizeTextKeyring(value: unknown): TextKeyring | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const candidate = value as Partial<TextKeyring>;
+  const diameter = Number(candidate.diameter);
+  const offset = Number(candidate.offset);
+  if (!Number.isFinite(diameter) || diameter <= 0 || !Number.isFinite(offset)) return undefined;
+  return {
+    side: TEXT_KEYRING_SIDES.includes(candidate.side as TextKeyringSide) ? candidate.side as TextKeyringSide : "left",
+    diameter: clamp(diameter, MIN_KEYRING_DIAMETER, MAX_KEYRING_DIAMETER),
+    offset: clamp(offset, -MAX_KEYRING_OFFSET, MAX_KEYRING_OFFSET),
+    ...(candidate.ear ? { ear: true } : {}),
+  };
+}
+
+/**
+ * Whether a stored key ring hole is one layerling writes (#215): a known side, a diameter within
+ * range, an offset within MAX_KEYRING_OFFSET mm either way and the ear switch. A file with
+ * anything else is refused rather than read as something else.
+ */
+export function isTextKeyring(value: unknown): value is TextKeyring {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  const finite = (entry: unknown): entry is number => typeof entry === "number" && Number.isFinite(entry);
+  return TEXT_KEYRING_SIDES.includes(candidate.side as TextKeyringSide)
+    && finite(candidate.diameter) && candidate.diameter >= MIN_KEYRING_DIAMETER && candidate.diameter <= MAX_KEYRING_DIAMETER
+    && finite(candidate.offset) && Math.abs(candidate.offset) <= MAX_KEYRING_OFFSET
+    && (candidate.ear === undefined || typeof candidate.ear === "boolean");
+}
+
+/** The key ring hole a text is drawn with (#215) - straight text only, curved text has none. */
+export function textKeyringOf(shape: Pick<WorkplaneShape, "textKeyring" | "textCurved">): TextKeyring | undefined {
+  return shape.textCurved ? undefined : normalizeTextKeyring(shape.textKeyring);
+}
+
+/** The radius of the ear's half circle round a key ring hole of this diameter: half the tab's width, the hole and a wall either side. */
+export function keyringEarRadius(diameter: number) {
+  return diameter / 2 + KEYRING_TAB_WALL;
+}
+
+/**
+ * How far the ear of a key ring hole reaches out beyond the letters and the fill's reach, on
+ * its side: what the box gains there. 0 for a text without an ear.
+ */
+export function textKeyringReach(shape: Pick<WorkplaneShape, "textKeyring" | "textCurved" | "textStroke">): number {
+  const keyring = textKeyringOf(shape);
+  if (!keyring?.ear) return 0;
+  return Math.max(0, keyring.offset + keyringEarRadius(keyring.diameter) - textFillExtent(shape));
+}
+
+/**
+ * The scale that fits a straight line of this size into the letters' box (#382): one for both
+ * directions, so the letters keep their proportions, or - with `textStretch` - one for each, so
+ * they fill the box and can be made lower or narrower.
+ */
+export function textFitScale(shape: Pick<WorkplaneShape, "textStretch" | "textCurved">, letters: { width: number; depth: number }, line: { width: number; depth: number }) {
+  const x = letters.width / line.width;
+  const y = letters.depth / line.depth;
+  if (shape.textStretch && !shape.textCurved) return { x, y };
+  const scale = Math.min(x, y);
+  return { x: scale, y: scale };
+}
+
+/** The box the letters themselves are laid out in: the shape's box less the fill's reach and the ear's. */
+export function textLetterBox(shape: WorkplaneShape) {
+  const extent = textFillExtent(shape);
+  const reach = textKeyringReach(shape);
+  const side = textKeyringOf(shape)?.side;
+  return {
+    width: Math.max(1, shapeWidth(shape) - 2 * extent - (side === "left" || side === "right" ? reach : 0)),
+    depth: Math.max(1, shapeDepth(shape) - 2 * extent - (side === "top" ? reach : 0)),
+  };
+}
+
+/** The box a text needs round letters of this size: the fill's reach all round, the ear's on its side. */
+export function textBoxAroundLetters(shape: WorkplaneShape, letters: { width: number; depth: number }) {
+  const extent = textFillExtent(shape);
+  const reach = textKeyringReach(shape);
+  const side = textKeyringOf(shape)?.side;
+  const width = letters.width + 2 * extent + (side === "left" || side === "right" ? reach : 0);
+  const depth = letters.depth + 2 * extent + (side === "top" ? reach : 0);
+  return { width, depth, size: Math.max(width, depth) };
+}
+
+/**
+ * Where the middle of the letters sits in the shape's own frame: the middle of the box, unless an
+ * ear takes room on one side - then the letters move half of that to the other side.
+ */
+export function textLetterOffset(shape: WorkplaneShape): { x: number; z: number } {
+  const reach = textKeyringReach(shape);
+  if (reach <= 0) return { x: 0, z: 0 };
+  const side = textKeyringOf(shape)?.side;
+  // Seen from above the letters read along +x with their tops towards -z.
+  return { x: side === "right" ? -reach / 2 : side === "left" ? reach / 2 : 0, z: side === "top" ? reach / 2 : 0 };
+}
+
+/** The middle of the key ring hole in the shape's own frame, or null without one. */
+export function textKeyringCenter(shape: WorkplaneShape): { x: number; z: number } | null {
+  const keyring = textKeyringOf(shape);
+  if (!keyring) return null;
+  const letters = textLetterBox(shape);
+  const middle = textLetterOffset(shape);
+  if (keyring.side === "top") return { x: middle.x, z: middle.z - letters.depth / 2 - keyring.offset };
+  const direction = keyring.side === "right" ? 1 : -1;
+  return { x: middle.x + direction * (letters.width / 2 + keyring.offset), z: middle.z };
+}
+
+/** The letters' footprint with the fill's reach added: what the shape's width and depth hold. */
+function withFillReach(shape: Pick<WorkplaneShape, "textStroke">, footprint: { width: number; depth: number }) {
+  const extent = textFillExtent(shape);
+  return { width: footprint.width + 2 * extent, depth: footprint.depth + 2 * extent };
+}
+
+/**
+ * A change of the fill keeps the letters as they are and moves the box instead: a stroke of
+ * 1.5 mm outside makes the body 3 mm wider and deeper, back to an area takes it away again.
+ */
+export function textFillPatch(shape: WorkplaneShape, patch: Partial<WorkplaneShape>): Partial<WorkplaneShape> {
+  if (!("textStroke" in patch) && !("textKeyring" in patch)) return patch;
+  const letters = textLetterBox(shape);
+  const before = textBoxAroundLetters(shape, letters);
+  // A key ring's ear (#215) takes room on its side the same way.
+  const after = textBoxAroundLetters({ ...shape, ...patch } as WorkplaneShape, letters);
+  if (Math.abs(after.width - before.width) < 1e-9 && Math.abs(after.depth - before.depth) < 1e-9) return patch;
+  return { ...patch, ...after };
+}
+
+/**
  * Curved text at its real measures: the baseline lies on a circle of
  * `textRadius`, the letters stand `textSize` tall. Every glyph keeps the
  * font's baseline (y = 0), so "a", "T", "g" and "." line up exactly as in a
@@ -74,9 +286,11 @@ function curvedSize(shape: WorkplaneShape) {
  * the same matrices, so its CAD bodies land on the drawn letters.
  */
 export function curvedTextLayout(shape: WorkplaneShape) {
-  const text = textOf(shape);
+  const text = displayTextOf(shape);
   const radius = curvedRadius(shape);
-  const font = textFont(shape.font ?? "Multilanguage");
+  const baseFont = textFont(shape.font ?? "Multilanguage");
+  // The spacing (#594) goes into the advances; a glyph still sits in the middle of its own natural width.
+  const font = textLayoutFont(shape);
   let size = curvedSize(shape);
   const chars = [...text];
 
@@ -119,8 +333,9 @@ export function curvedTextLayout(shape: WorkplaneShape) {
         .multiply(new THREE.Matrix4().makeRotationY(Math.PI))
         .multiply(new THREE.Matrix4().makeTranslation(0, 0, bandMiddle));
     }
-    // Centre the advance box on its arc point - horizontally only, the baseline stays at z = 0.
-    matrix.multiply(new THREE.Matrix4().makeTranslation(-advance / 2, 0, 0));
+    // Centre the glyph's own width on its arc point - horizontally only, the baseline stays at z = 0. With spacing the
+    // arc point is the middle of the wider box, so the extra room lies half before and half behind the glyph.
+    matrix.multiply(new THREE.Matrix4().makeTranslation(-advanceOf(baseFont, char, size) / 2, 0, 0));
     // Flat on the workplane: letter height points to -Z, thickness to +Y.
     matrix.multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
     glyphs.push({ char, matrix });
@@ -162,7 +377,8 @@ function symmetricExtent(geometry: THREE.BufferGeometry) {
 export function curvedTextFitScale(shape: WorkplaneShape, curved: THREE.BufferGeometry): number {
   const extent = symmetricExtent(curved);
   if (!extent) return 1;
-  const scale = Math.min(shapeWidth(shape) / extent.width, shapeDepth(shape) / extent.depth);
+  const letters = textLetterBox(shape);
+  const scale = Math.min(letters.width / extent.width, letters.depth / extent.depth);
   return Number.isFinite(scale) && Math.abs(scale - 1) > 1e-3 ? scale : 1;
 }
 
@@ -170,7 +386,7 @@ const footprintCache = new Map<string, { width: number; depth: number }>();
 
 /** The width and depth curved text takes at its own radius and letter size. */
 export function curvedTextFootprint(shape: WorkplaneShape): { width: number; depth: number } {
-  const key = JSON.stringify([textOf(shape), shape.font ?? "Multilanguage", curvedSize(shape), curvedRadius(shape), Boolean(shape.textInward), Boolean(shape.textFlipped), shape.bevel ?? 0]);
+  const key = JSON.stringify([textOf(shape), shape.font ?? "Multilanguage", customFontRevision(shape.font), curvedSize(shape), curvedRadius(shape), Boolean(shape.textInward), Boolean(shape.textFlipped), shape.bevel ?? 0, textSpacingOf(shape)]);
   const cached = footprintCache.get(key);
   if (cached) return cached;
   const geometry = buildCurvedText({ ...shape, height: 1 });
@@ -185,7 +401,7 @@ export function curvedTextFootprint(shape: WorkplaneShape): { width: number; dep
 
 /** Width and depth of the straight line at layout size, before it is fitted into its box. */
 function straightTextExtent(shape: WorkplaneShape) {
-  const geometry = new TextGeometry(textOf(shape), textOptions({ ...shape, height: 1 }, LAYOUT_SIZE));
+  const geometry = new TextGeometry(displayTextOf(shape), textOptions({ ...shape, height: 1 }, LAYOUT_SIZE));
   geometry.computeBoundingBox();
   const box = geometry.boundingBox;
   const extent = box ? { width: Math.max(1, box.max.x - box.min.x), depth: Math.max(1, box.max.y - box.min.y) } : { width: LAYOUT_SIZE, depth: LAYOUT_SIZE };
@@ -193,7 +409,7 @@ function straightTextExtent(shape: WorkplaneShape) {
   return extent;
 }
 
-const CURVE_KEYS = ["textCurved", "textRadius", "textInward", "textFlipped", "textSize", "text", "font", "bevel"] as const;
+const CURVE_KEYS = ["textCurved", "textRadius", "textInward", "textFlipped", "textSize", "text", "font", "bevel", "textStroke", "textSpacing"] as const;
 
 /**
  * Keeps curved text and its box in step. Straight text simply fills its box;
@@ -210,29 +426,32 @@ export function curvedTextPatch(shape: WorkplaneShape, patch: Partial<WorkplaneS
   if (next.kind !== "text") return patch;
   const wasCurved = Boolean(shape.textCurved);
   const isCurved = Boolean(next.textCurved);
-  if (!wasCurved && !isCurved) return patch;
+  // Straight text: only a changed fill moves the box (textFillPatch); the letters fill the rest.
+  if (!wasCurved && !isCurved) return textFillPatch(shape, patch);
+  const boxOf = (footprint: { width: number; depth: number }) => {
+    const box = withFillReach(next, footprint);
+    return { ...box, size: Math.max(box.width, box.depth) };
+  };
 
   if (!wasCurved && isCurved) {
     const extent = straightTextExtent(shape);
-    const scale = Math.min(shapeWidth(shape) / extent.width, shapeDepth(shape) / extent.depth);
+    const letters = textLetterBox(shape);
+    const scale = Math.min(letters.width / extent.width, letters.depth / extent.depth);
     const textSize = Number((patch.textSize ?? LAYOUT_SIZE * scale).toFixed(2));
     const textRadius = patch.textRadius ?? shape.textRadius ?? Math.max(MIN_TEXT_RADIUS, Math.round(shapeWidth(shape) / Math.PI));
-    const footprint = curvedTextFootprint({ ...next, textSize, textRadius });
-    return { ...patch, textSize, textRadius, ...footprint, size: Math.max(footprint.width, footprint.depth) };
+    return { ...patch, textSize, textRadius, ...boxOf(curvedTextFootprint({ ...next, textSize, textRadius })) };
   }
 
   if (wasCurved && !isCurved) {
     const extent = straightTextExtent(next);
     const scale = curvedSize(next) / LAYOUT_SIZE;
-    const width = extent.width * scale;
-    const depth = extent.depth * scale;
-    return { ...patch, width, depth, size: Math.max(width, depth) };
+    return { ...patch, ...boxOf({ width: extent.width * scale, depth: extent.depth * scale }) };
   }
 
   const touchesCurve = CURVE_KEYS.some((key) => key in patch);
   const resized = patch.width !== undefined || patch.depth !== undefined || patch.size !== undefined;
   if (resized && !touchesCurve) {
-    const current = curvedTextFootprint(shape);
+    const current = withFillReach(shape, curvedTextFootprint(shape));
     const factors = [
       patch.width !== undefined ? patch.width / current.width : null,
       patch.depth !== undefined ? patch.depth / current.depth : null,
@@ -242,15 +461,67 @@ export function curvedTextPatch(shape: WorkplaneShape, patch: Partial<WorkplaneS
     const factor = factors.length ? Math.min(...factors) : 1;
     const textSize = Number((curvedSize(shape) * factor).toFixed(2));
     const textRadius = Number(clamp(curvedRadius(shape) * factor, MIN_TEXT_RADIUS, MAX_TEXT_RADIUS).toFixed(2));
-    const footprint = curvedTextFootprint({ ...next, textSize, textRadius });
-    return { ...patch, textSize, textRadius, ...footprint, size: Math.max(footprint.width, footprint.depth) };
+    return { ...patch, textSize, textRadius, ...boxOf(curvedTextFootprint({ ...next, textSize, textRadius })) };
   }
 
   if (touchesCurve) {
-    const footprint = curvedTextFootprint(next);
-    return { ...patch, ...footprint, size: Math.max(footprint.width, footprint.depth) };
+    return { ...patch, ...boxOf(curvedTextFootprint(next)) };
   }
   return patch;
+}
+
+export type TextGlyphShape = { glyph: THREE.Shape; map: (point: THREE.Vector2) => { x: number; z: number } };
+
+/**
+ * The glyphs of a text as the font's outlines, each with the map that takes its points to the
+ * workplane (x/z, in mm, about the shape's own centre) - straight text scaled and centred the
+ * way createTextGeometry fits it into the letter box, curved text through the matrix that
+ * places its display glyph on the circle and the same fit. The exact outlines for the edge
+ * tool and the fill modes (#215) both start from these. Null when nothing is drawn.
+ */
+export function textGlyphShapes(shape: WorkplaneShape): { glyphs: TextGlyphShape[]; curveSegments: number } | null {
+  const fontName = shape.font ?? "Multilanguage";
+  const curveSegments = fontName === "Stencil" ? 1 : 8;
+  const glyphs: TextGlyphShape[] = [];
+  if (shape.textCurved) {
+    const display = buildCurvedText(shape);
+    if (!display) return null;
+    const fit = curvedTextFitScale(shape, display);
+    display.dispose();
+    const { options, glyphs: placed } = curvedTextLayout(shape);
+    placed.forEach(({ char, matrix }) => {
+      const map = (point: THREE.Vector2) => {
+        const world = new THREE.Vector3(point.x, point.y, 0).applyMatrix4(matrix);
+        return { x: fit * world.x, z: fit * world.z };
+      };
+      options.font.generateShapes(char, options.size).forEach((glyph) => glyphs.push({ glyph, map }));
+    });
+  } else {
+    const shapes = textLayoutFont(shape).generateShapes(displayTextOf(shape), LAYOUT_SIZE);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    shapes.forEach((glyph) => {
+      const sampled = glyph.extractPoints(curveSegments);
+      [sampled.shape, ...sampled.holes].forEach((points) => points.forEach((point) => {
+        minX = Math.min(minX, point.x);
+        maxX = Math.max(maxX, point.x);
+        minY = Math.min(minY, point.y);
+        maxY = Math.max(maxY, point.y);
+      }));
+    });
+    const letters = textLetterBox(shape);
+    const scale = textFitScale(shape, letters, { width: Math.max(1, maxX - minX), depth: Math.max(1, maxY - minY) });
+    // Scaled, turned flat (font y becomes -z) and centred, as the display does - beside an ear, off centre by it.
+    const middle = textLetterOffset(shape);
+    const map = (point: THREE.Vector2) => ({
+      x: scale.x * point.x - (scale.x * (minX + maxX)) / 2 + middle.x,
+      z: -scale.y * point.y + (scale.y * (minY + maxY)) / 2 + middle.z,
+    });
+    shapes.forEach((glyph) => glyphs.push({ glyph, map }));
+  }
+  return glyphs.length ? { glyphs, curveSegments } : null;
 }
 
 export function createTextGeometry(shape: WorkplaneShape): THREE.BufferGeometry {
@@ -265,24 +536,26 @@ export function createTextGeometry(shape: WorkplaneShape): THREE.BufferGeometry 
     return curved;
   }
 
-  const geometry = new TextGeometry(textOf(shape), textOptions(shape, LAYOUT_SIZE));
+  const geometry = new TextGeometry(displayTextOf(shape), textOptions(shape, LAYOUT_SIZE));
   geometry.computeBoundingBox();
   const box = geometry.boundingBox;
   if (box) {
     const textWidth = Math.max(1, box.max.x - box.min.x);
     const textDepth = Math.max(1, box.max.y - box.min.y);
-    const scale = Math.min(shapeWidth(shape) / textWidth, shapeDepth(shape) / textDepth);
-    geometry.scale(scale, scale, 1);
+    const letters = textLetterBox(shape);
+    const scale = textFitScale(shape, letters, { width: textWidth, depth: textDepth });
+    geometry.scale(scale.x, scale.y, 1);
   }
 
   geometry.rotateX(-Math.PI / 2);
   geometry.computeBoundingBox();
   const rotatedBox = geometry.boundingBox;
   if (rotatedBox) {
+    const middle = textLetterOffset(shape);
     geometry.translate(
-      -(rotatedBox.min.x + rotatedBox.max.x) / 2,
+      -(rotatedBox.min.x + rotatedBox.max.x) / 2 + middle.x,
       -rotatedBox.min.y,
-      -(rotatedBox.min.z + rotatedBox.max.z) / 2,
+      -(rotatedBox.min.z + rotatedBox.max.z) / 2 + middle.z,
     );
   }
   return geometry;

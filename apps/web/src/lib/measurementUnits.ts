@@ -89,7 +89,7 @@ function parseFractionInput(value: string) {
 }
 
 /**
- * Inches as a mixed number the way Tinkercad prints them: 1.625 becomes "1⅝",
+ * Inches as a mixed number the way andere Programme prints them: 1.625 becomes "1⅝",
  * 0.1875 "3/16". The value is rounded to the nearest 1/64 in, so this is a
  * display format; typed decimals keep their exact value underneath.
  */
@@ -171,6 +171,13 @@ export function evaluateArithmetic(text: string) {
 /** Whether a field's text is a calculation rather than one number (a leading minus does not count). */
 function looksLikeArithmetic(compact: string) {
   return /[*\u00d7\u00f7()+xX]/.test(compact) || /.[-\u2212\u2013/]/.test(compact);
+}
+
+/** Whether typed text is a calculation worth remembering (#180): arithmetic that works out, not a plain number, fraction or percentage. */
+export function isArithmeticInput(text: string) {
+  const compact = text.trim().replace(/[\s\u00a0]/g, "");
+  if (!compact || compact.endsWith("%") || parseFractionInput(compact) !== null || !looksLikeArithmetic(compact)) return false;
+  return Number.isFinite(evaluateArithmetic(compact));
 }
 
 export function parseMeasurementInput(value: string | number) {
@@ -256,7 +263,7 @@ export function showsInchFractions(workspace: { inchFormat?: WorkplaneWorkspaceS
   return workspace.inchFormat !== "decimal";
 }
 
-/** Millimetres printed in the workspace unit; inches as fractions (1⅝) like Tinkercad, or as decimals. */
+/** Millimetres printed in the workspace unit; inches as fractions (1⅝) like similar tools, or as decimals. */
 export function formatLengthMm(value: number, accuracy: number) {
   const zeroThreshold = 0.5 * 10 ** -accuracy;
   const shown = millimetersToDisplay(value, lengthUnit);

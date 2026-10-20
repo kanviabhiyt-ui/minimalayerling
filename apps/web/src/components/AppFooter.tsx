@@ -2,11 +2,14 @@
 
 import { Heart, Sparkles } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { t, type Language } from "@/lib/i18n";
+import { LANGUAGE_INFO, t, type Language } from "@/lib/i18n";
 import { useLanguage } from "@/lib/useLanguage";
-import { SOURCE_CODE_URL, type AppUpdateInfo } from "@/lib/appUpdate";
+import { SOURCE_CODE_URL, releaseNotesUrl, type AppUpdateInfo } from "@/lib/appUpdate";
 import { useAppUpdate } from "@/lib/useAppUpdate";
 import { SHOW_WHATS_NEW_EVENT } from "@/lib/useWhatsNew";
+import { InstallAppHint } from "@/components/InstallAppHint";
+import { TabletHint } from "@/components/TabletHint";
+import { PenHoverTips } from "@/components/PenHoverTips";
 import { SupportNudge } from "@/components/SupportNudge";
 import { DesktopUpdateControl } from "@/components/DesktopUpdateControl";
 import { supportCardEnabled, supportLink, type SupportSettings } from "@/lib/supportLink";
@@ -15,23 +18,15 @@ export { SOURCE_CODE_URL };
 
 /** Der Verweis in der Fußzeile zeigt auf die Anleitung in der gewählten Sprache. */
 function readmeUrl(language: Language) {
-  return `${SOURCE_CODE_URL.replace(/\/+$/, "")}/blob/main/${language === "de" ? "README.de.md" : "README.md"}`;
-}
-
-// The release list rather than the tag of this build: a fork that never
-// publishes a release still lands on a page that exists, and readers see what
-// came after the version they are running.
-function releaseNotesUrl() {
-  return `${SOURCE_CODE_URL.replace(/\/+$/, "")}/releases`;
+  return `${SOURCE_CODE_URL.replace(/\/+$/, "")}/blob/main/${LANGUAGE_INFO[language].readme}`;
 }
 
 // German readers are already gathered in the drucktipps3d forum this project
 // grew out of; everyone else is pointed at GitHub Discussions instead, since
-// a German forum means nothing to them.
-const FORUM_URL = "https://forum.drucktipps3d.de/forum/board/127-layerling/";
-
+// a German forum means nothing to them. Which is which sits with the language
+// (languages.ts).
 function communityUrl(language: Language) {
-  return language === "de" ? FORUM_URL : `${SOURCE_CODE_URL.replace(/\/+$/, "")}/discussions`;
+  return LANGUAGE_INFO[language].communityUrl;
 }
 
 // Whoever operates a layerling installation may be required to publish a legal
@@ -44,19 +39,19 @@ const LEGAL_LINK_SOURCES = [
   {
     url: process.env.NEXT_PUBLIC_IMPRINT_URL,
     label: process.env.NEXT_PUBLIC_IMPRINT_LABEL,
-    fallbackLabel: { de: "Impressum", en: "Imprint" },
+    fallbackLabel: "imprint",
   },
   {
     url: process.env.NEXT_PUBLIC_PRIVACY_URL,
     label: process.env.NEXT_PUBLIC_PRIVACY_LABEL,
-    fallbackLabel: { de: "Datenschutz", en: "Privacy Policy" },
+    fallbackLabel: "privacy",
   },
 ] as const;
 
 function legalLinks(language: Language) {
   return LEGAL_LINK_SOURCES.map((link) => ({
     href: link.url?.trim() ?? "",
-    label: link.label?.trim() || link.fallbackLabel[language],
+    label: link.label?.trim() || LANGUAGE_INFO[language].legal[link.fallbackLabel],
   })).filter((link) => link.href.length > 0);
 }
 
@@ -90,7 +85,7 @@ function joinWithDots(items: ReactNode[]) {
 
 // The anchor of the Windows quickstart section, which also explains updating.
 function updateStepsUrl(language: Language) {
-  return `${readmeUrl(language)}#${language === "de" ? "schnellstart-unter-windows" : "windows-quickstart"}`;
+  return `${readmeUrl(language)}#${LANGUAGE_INFO[language].quickstartAnchor}`;
 }
 
 /**
@@ -124,6 +119,9 @@ export function AppFooter({
 
   return (
     <>
+    {variant === "editor" ? <InstallAppHint variant="editor" /> : null}
+    {variant === "editor" ? <TabletHint variant="editor" /> : null}
+    {variant === "editor" ? <PenHoverTips /> : null}
     {sponsor && supportCardEnabled(SUPPORT_SETTINGS) ? <SupportNudge href={sponsor.href} /> : null}
     <footer className={variant === "editor" ? "dashboard-legal editor-legal" : "dashboard-legal"}>
       <div className="dashboard-legal-group">
@@ -186,7 +184,7 @@ export function AppFooter({
               {t("whatsNew.footerLink")}
             </a>
           ) : null,
-          <a href={releaseNotesUrl()} target="_blank" rel="noreferrer" key="releases">
+          <a href={releaseNotesUrl()} target="_blank" rel="noreferrer" key="releases" data-help={t("dashboard.footerHelp")}>
             {t("dashboard.releaseNotes", { version })}
           </a>,
           <DesktopUpdateControl key="desktop-update" version={version} />,
@@ -205,6 +203,7 @@ export function AppFooter({
           ) : null,
         ])}
       </div>
+      {variant === "dashboard" ? <p className="dashboard-trademark">{t("footer.trademark")}</p> : null}
     </footer>
     </>
   );

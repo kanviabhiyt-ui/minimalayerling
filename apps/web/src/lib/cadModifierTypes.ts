@@ -1,6 +1,6 @@
-import type { ShellEdges, ShellOpenings } from "@/types/layerling";
+import type { GridfinityLabelCorner, GridfinityType, ShellEdges, ShellOpenings } from "@/types/layerling";
 
-export type CadModifierKind = "chamfer" | "fillet" | "shell";
+export type CadModifierKind = "chamfer" | "chamfillet" | "fillet" | "shell" | "deleteFace";
 
 export type CadModifierEdge = {
   id: number;
@@ -127,8 +127,16 @@ export type CadModifierProfilePart = {
    */
   twist?: number;
   twistCenter?: { x: number; z: number };
+  /** Loft only: 0 to 1, how much of an S-curve the sides take between the ends instead of a straight line (#271); built like a turned loft, through sections. */
+  smooth?: number;
   /** Loft only, with a twist: how far the lean moves the top; the turning centre moves along with it. */
   twistLean?: { x: number; z: number };
+  /**
+   * Loft only: degrees the sections tilt on the way up, evenly to the top - about the x axis
+   * (the front rising) and about the z axis (the right side rising), around each section's
+   * turning centre, after its twist (a transition's tilted top, #205).
+   */
+  tilt?: { x: number; z: number };
   /** Extrusion only: round every edge of the two flat ends by this radius (a rounded box). */
   capFillet?: number;
   /**
@@ -139,6 +147,20 @@ export type CadModifierProfilePart = {
   capChamfer?: { radius: number; size: number };
   /** The first loop is the outer boundary, any further loops are holes. */
   loops: CadModifierProfileLoop[];
+  /**
+   * Extrusion only: a text widened all round (#215) - its letters' own outlines, with the font's
+   * curves, which the kernel moves out by `width` itself, so the walls stay planes and single
+   * curves instead of the hundreds of short straight pieces `loops` (the outline the display's
+   * polygon offset made, the fallback) is made of. Each region is a letter's outline with its
+   * counters (none for a silhouette); the regions' wider bodies are fused. `area` is what `loops`
+   * enclose, which the exact body has to agree with, or `loops` is used.
+   */
+  grow?: {
+    width: number;
+    regions: Array<{ outer: CadModifierProfileLoop; holes: CadModifierProfileLoop[] }>;
+    silhouette: boolean;
+    area: number;
+  };
   height: number;
   transform?: number[];
   /**
@@ -176,6 +198,8 @@ export type CadModifierThreadPart = {
   shaftBottom: number;
   /** The 45 degree chamfer at the thread ends; 0 for none. */
   chamfer: number;
+  /** The chamfer at the bottom end, when the part has one (`chamferBottom`). */
+  chamferLow: number;
   chamferBottom: boolean;
   /** Screw only. */
   head?: {
@@ -241,6 +265,48 @@ export type CadModifierHelicalGearPart = {
   expected?: { bounds: number[]; volume: number };
 };
 
+/**
+ * A Gridfinity bin or baseplate, as the exact body its display mesh draws:
+ * the size and settings it is built from (`gridfinityPlan`), in the shape's
+ * own frame (y up, the bottom at y = 0, centred on x and z); `transform`
+ * places it.
+ */
+export type CadModifierGridfinityPart = {
+  width: number;
+  depth: number;
+  height: number;
+  gridfinityType: GridfinityType;
+  gridfinityLip: boolean;
+  gridfinityMagnets: boolean;
+  gridfinityHalfGrid?: boolean;
+  gridfinityLabelBack?: boolean;
+  gridfinityLabelFront?: boolean;
+  gridfinityLabelLeft?: boolean;
+  gridfinityLabelRight?: boolean;
+  gridfinityLabelBackWidth?: number;
+  gridfinityLabelBackLength?: number;
+  gridfinityLabelBackOffset?: number;
+  gridfinityLabelFrontWidth?: number;
+  gridfinityLabelFrontLength?: number;
+  gridfinityLabelFrontOffset?: number;
+  gridfinityLabelLeftWidth?: number;
+  gridfinityLabelLeftLength?: number;
+  gridfinityLabelLeftOffset?: number;
+  gridfinityLabelRightWidth?: number;
+  gridfinityLabelRightLength?: number;
+  gridfinityLabelRightOffset?: number;
+  gridfinityLabelCorner?: GridfinityLabelCorner;
+  gridfinityLabelCornerSize?: number;
+  gridfinityScoopBack?: boolean;
+  gridfinityScoopFront?: boolean;
+  gridfinityScoopLeft?: boolean;
+  gridfinityScoopRight?: boolean;
+  gridfinityScoopRadius?: number;
+  gridfinityFloorHeight?: number;
+  transform?: number[];
+  expected?: { bounds: number[]; volume: number };
+};
+
 export type CadModifierMeshPart = {
   positions?: Float32Array;
   indices?: Uint32Array;
@@ -260,6 +326,8 @@ export type CadModifierMeshPart = {
   spring?: CadModifierSpringPart;
   /** A helical gear's exact body; positions/indices (if any) are only the fallback if it cannot be built. */
   helicalGear?: CadModifierHelicalGearPart;
+  /** A Gridfinity bin or baseplate's exact body; positions/indices (if any) are only the fallback if it cannot be built. */
+  gridfinity?: CadModifierGridfinityPart;
   primitive?: CadModifierPrimitivePart;
   /** When set, positions/indices (if any) are only the fallback if the exact body fails. */
   profile?: CadModifierProfilePart;
@@ -278,8 +346,27 @@ export type CadModifierComponentMesh = {
 
 export type CadModifierDeflection = { linear: number; angular: number };
 
+/** One face of a prepared body, for Delete face (#451) and the MCP's face list. */
+export type CadFaceInfo = {
+  /** The face's place in the body's face list (getSubShapes order). */
+  id: number;
+  /** OCCT's surface kind: plane, cylinder, cone, sphere, torus, bspline, ... */
+  kind: string;
+  area: number;
+  center: { x: number; y: number; z: number };
+  /** Out of the body, for flat faces only. */
+  normal?: { x: number; y: number; z: number };
+};
+
+/** The prepared body's faces: each face's description and, for picking, the tessellation with the face of every triangle. */
+export type CadModifierFaces = {
+  list: Array<CadFaceInfo & { owner: number }>;
+  mesh?: { positions: Float32Array; indices: Uint32Array; triangleFaces: Int32Array };
+};
+
 export type CadModifierWorkerRequest =
-  | { type: "prepare"; requestId: number; parts: CadModifierMeshPart[]; sharpAngle: number; suppressTreatmentDetailEdges?: boolean }
+  // faces: also send the body's faces (Delete face); faceMesh: with their tessellation, for picking.
+  | { type: "prepare"; requestId: number; parts: CadModifierMeshPart[]; sharpAngle: number; suppressTreatmentDetailEdges?: boolean; faces?: boolean; faceMesh?: boolean }
   | {
       type: "preview";
       requestId: number;
@@ -291,14 +378,20 @@ export type CadModifierWorkerRequest =
       // Only for "shell": which faces stay open; `amount` is the wall thickness.
       shellOpenings?: ShellOpenings;
       shellEdges?: ShellEdges;
+      // Only for "deleteFace": the faces to delete, as the prepare numbered them.
+      faceIds?: number[];
       // The finest deflection the shape's edge-treatment history has needed
       // so far, if any - a floor beneath this operation's own deflection.
       minDeflection?: CadModifierDeflection;
+      // The edges picked since the last preview that worked. When there are
+      // any, the editor already knows which edge to blame on a refusal, and
+      // the worker does not search for one.
+      addedEdgeIds?: number[];
     }
   | { type: "dispose"; requestId: number };
 
 export type CadModifierWorkerResponse =
-  | { type: "ready"; requestId: number; edges: CadModifierEdge[]; selectableEdgeIds: number[]; sourceType: string }
+  | { type: "ready"; requestId: number; edges: CadModifierEdge[]; selectableEdgeIds: number[]; sourceType: string; faces?: CadModifierFaces }
   | {
       type: "preview";
       requestId: number;
@@ -314,4 +407,5 @@ export type CadModifierWorkerResponse =
       deflection: CadModifierDeflection;
     }
   | { type: "disposed"; requestId: number }
-  | { type: "error"; requestId: number; message: string; resetSession?: boolean };
+  // failedEdgeIds: the selected edges the kernel could not treat together.
+  | { type: "error"; requestId: number; message: string; resetSession?: boolean; failedEdgeIds?: number[] };

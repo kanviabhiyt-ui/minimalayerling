@@ -10,7 +10,14 @@ export const DEFAULT_THREAD_HAND: ThreadHand = "right";
 export const DEFAULT_THREAD_PROFILE: ThreadProfile = "v";
 export const DEFAULT_THREAD_DIAMETER = 6;
 export const DEFAULT_THREAD_PITCH = 1;
-export const DEFAULT_THREAD_CLEARANCE = 0.2;
+/**
+ * Spiel einer neuen Mutter oder eines neuen Gewindelochs (Durchmesser). Der Spalt zwischen
+ * den Flanken ist nur etwa halb so gross wie das Spiel im Radius: 0,2 mm liessen bei einem
+ * Spitzgewinde 0,05 mm und ein gedrucktes Paar drehte sich nicht (Video von HL ModTech, 12.10.2026).
+ */
+export const DEFAULT_THREAD_CLEARANCE = 0.4;
+/** Was ein Gewinde ohne gespeichertes Spiel behaelt: so hat es immer geladen, es soll nicht lockerer werden. */
+export const LEGACY_THREAD_CLEARANCE = 0.2;
 export const DEFAULT_THREAD_QUALITY = 48;
 
 export const MIN_THREAD_DIAMETER = 1;
@@ -29,6 +36,33 @@ export const MAX_THREAD_CLEARANCE = 1.5;
 export const DEFAULT_THREAD_BOLT_CLEARANCE = 0;
 export const MIN_THREAD_BOLT_CLEARANCE = 0;
 export const MAX_THREAD_BOLT_CLEARANCE = 1;
+/**
+ * Spiel entlang der Achse fuer Innengewinde (Mutter, Gewindeloch), in mm (#256): so viel duenner
+ * wird jeder Zahn der Mutter, der Durchmesser bleibt. Das Spiel im Durchmesser (`threadClearance`)
+ * oeffnet die Flanken nur zu etwa 0,58 seines Betrags - wer eine senkrechte Luecke will, muesste
+ * den Durchmesser weit aufmachen und bekaeme seitliches Schlackern. 0 als Vorgabe, damit kein
+ * gespeichertes Gewinde anders herauskommt. Hoechstens ein Fuenftel der Steigung: darueber
+ * bleibt vom Zahn der Mutter nichts mehr.
+ */
+export const DEFAULT_THREAD_AXIAL_CLEARANCE = 0;
+export const MAX_THREAD_AXIAL_CLEARANCE = 1;
+const MAX_AXIAL_CLEARANCE_PER_PITCH = 0.2;
+
+/**
+ * Das eigene Profil: ein symmetrisches Trapez mit ebener Kuppe und ebenem Grund gleicher Breite,
+ * bestimmt durch die Gewindetiefe (Aussen- minus Kernradius, in mm) und den Flankenwinkel, den
+ * Oeffnungswinkel der beiden Flanken (60 Grad beim Spitzgewinde, 30 beim Trapezgewinde). Wer
+ * ohne Stuetzen drucken will, geht auf 90 Grad oder weniger: dann ist keine Flanke flacher als
+ * 45 Grad zur Waagerechten. Vorgabe ist die Tiefe des Spitzgewindes bei 60 Grad.
+ */
+export const DEFAULT_THREAD_FLANK_ANGLE = 60;
+export const MIN_THREAD_FLANK_ANGLE = 10;
+export const MAX_THREAD_FLANK_ANGLE = 90;
+const V_DEPTH_PER_PITCH = (5 / 8) * (Math.sqrt(3) / 2);
+/** Both flanks together may take at most this much of a pitch; the rest is crest and root. */
+const MAX_FLANK_SHARE_PER_PITCH = 0.9;
+const MIN_DEPTH_PER_PITCH = 0.1;
+const MAX_DEPTH_PER_DIAMETER = 0.4;
 export const MIN_THREAD_QUALITY = 12;
 export const MAX_THREAD_QUALITY = 96;
 
@@ -366,7 +400,62 @@ export function normalizeThreadPitch(value: number | undefined, diameter: number
 }
 
 export function normalizeThreadClearance(value?: number) {
-  return clamp(finite(value, DEFAULT_THREAD_CLEARANCE), MIN_THREAD_CLEARANCE, MAX_THREAD_CLEARANCE);
+  return clamp(finite(value, LEGACY_THREAD_CLEARANCE), MIN_THREAD_CLEARANCE, MAX_THREAD_CLEARANCE);
+}
+
+export function threadAxialClearanceLimit(pitch: number) {
+  return Math.min(MAX_THREAD_AXIAL_CLEARANCE, Math.max(0, pitch) * MAX_AXIAL_CLEARANCE_PER_PITCH);
+}
+
+export function normalizeThreadAxialClearance(value: number | undefined, pitch: number) {
+  return clamp(finite(value, DEFAULT_THREAD_AXIAL_CLEARANCE), 0, threadAxialClearanceLimit(pitch));
+}
+
+export function normalizeThreadFlankAngle(value?: number) {
+  return clamp(finite(value, DEFAULT_THREAD_FLANK_ANGLE), MIN_THREAD_FLANK_ANGLE, MAX_THREAD_FLANK_ANGLE);
+}
+
+/** The depth of the V thread at this pitch: where an own profile starts out. */
+export function defaultThreadDepth(pitch: number) {
+  return pitch * V_DEPTH_PER_PITCH;
+}
+
+/**
+ * How deep an own profile may be: not shallower than a tenth of the pitch, not so deep that the core
+ * gets thin (at most 40 % of the diameter), and not so deep that the two flanks take more of the pitch
+ * than they should at this angle.
+ */
+export function threadDepthLimits(pitch: number, diameter: number, flankAngle: number) {
+  const run = Math.tan((normalizeThreadFlankAngle(flankAngle) * Math.PI) / 360);
+  const byFlank = (pitch * MAX_FLANK_SHARE_PER_PITCH) / (2 * run);
+  const min = pitch * MIN_DEPTH_PER_PITCH;
+  const max = Math.max(min, Math.min(byFlank, diameter * MAX_DEPTH_PER_DIAMETER));
+  return { min, max };
+}
+
+export function normalizeThreadDepth(value: number | undefined, pitch: number, diameter: number, flankAngle: number) {
+  const limits = threadDepthLimits(pitch, diameter, flankAngle);
+  return clamp(finite(value, defaultThreadDepth(pitch)), limits.min, limits.max);
+}
+
+/**
+ * The own profile as the points of one pitch (see `ThreadProfilePoint`): crest, flank down, root,
+ * flank up. The flank runs `depth * tan(angle / 2)` along the axis; what is left of the pitch is
+ * shared equally by crest and root.
+ */
+export function customThreadProfile(pitch: number, depth: number, flankAngle: number): ThreadProfileSpecification {
+  const run = Math.tan((normalizeThreadFlankAngle(flankAngle) * Math.PI) / 360);
+  const flank = clamp((depth * run) / pitch, 0.001, MAX_FLANK_SHARE_PER_PITCH / 2);
+  const flat = (1 - 2 * flank) / 2;
+  return {
+    depthPerPitch: depth / pitch,
+    points: [
+      { u: 0, level: 1 },
+      { u: flat, level: 1 },
+      { u: flat + flank, level: 0 },
+      { u: 2 * flat + flank, level: 0 },
+    ],
+  };
 }
 
 export function normalizeThreadBoltClearance(value?: number) {
@@ -422,9 +511,13 @@ export type ThreadShapeFields = {
   threadPitch?: number;
   threadClearance?: number;
   threadBoltClearance?: number;
+  threadAxialClearance?: number;
+  threadDepth?: number;
+  threadFlankAngle?: number;
   threadQuality?: number;
   threadHeadHeight?: number;
   threadChamfer?: number;
+  threadChamferBottom?: number;
   threadHeadChamfer?: number;
 };
 
@@ -437,9 +530,16 @@ export type ThreadSettings = {
   pitch: number;
   clearance: number;
   boltClearance: number;
+  /** Play along the axis for a nut or tapped hole, in mm (#256). */
+  axialClearance: number;
+  /** Own profile only: the depth in mm and the included flank angle in degrees. */
+  depth: number;
+  flankAngle: number;
   quality: number;
   headHeight: number;
   chamfer: number;
+  /** The chamfer at the bottom end (a screw has none there: the head sits on it). */
+  chamferLow: number;
   headChamfer: number;
 };
 
@@ -453,19 +553,26 @@ export function threadSettings(shape: ThreadShapeFields): ThreadSettings {
   };
   const profile = normalizeThreadProfile(shape.threadProfile);
   const headHeight = normalizeThreadHeadHeight(shape.threadHeadHeight, head);
-  const chamfer = normalizeThreadChamfer(shape.threadChamfer, { role: head.role, diameter: head.diameter, pitch: head.pitch, profile });
+  const chamferShape = { role: head.role, diameter: head.diameter, pitch: head.pitch, profile };
+  const chamfer = normalizeThreadChamfer(shape.threadChamfer, chamferShape);
+  // Without a value of its own the bottom end has what the top has, as it always did.
+  const chamferLow = normalizeThreadChamfer(shape.threadChamferBottom ?? shape.threadChamfer, chamferShape);
   return {
     ...head,
     hand: normalizeThreadHand(shape.threadHand),
     profile,
     clearance: normalizeThreadClearance(shape.threadClearance),
     boltClearance: normalizeThreadBoltClearance(shape.threadBoltClearance),
+    axialClearance: normalizeThreadAxialClearance(shape.threadAxialClearance, head.pitch),
+    depth: normalizeThreadDepth(shape.threadDepth, head.pitch, head.diameter, shape.threadFlankAngle ?? DEFAULT_THREAD_FLANK_ANGLE),
+    flankAngle: normalizeThreadFlankAngle(shape.threadFlankAngle),
     quality: normalizeThreadQuality(shape.threadQuality),
     headHeight,
     chamfer,
+    chamferLow,
     // Die Aussenfase kennt ihre Grenze erst, wenn Kopfhoehe und Ansenkung
     // feststehen - bei der Mutter frisst die Ansenkung von innen mit.
-    headChamfer: normalizeThreadHeadChamfer(shape.threadHeadChamfer, { ...head, headHeight, chamfer, profile }),
+    headChamfer: normalizeThreadHeadChamfer(shape.threadHeadChamfer, { ...head, headHeight, chamfer, chamferLow, profile }),
   };
 }
 
@@ -510,7 +617,7 @@ export function threadHeadDiameter(settings: Pick<ThreadSettings, "role" | "head
   return spec.headDiameter;
 }
 
-type HeadChamferShape = Pick<ThreadSettings, "role" | "head" | "diameter" | "pitch" | "headHeight" | "profile"> & { chamfer?: number };
+type HeadChamferShape = Pick<ThreadSettings, "role" | "head" | "diameter" | "pitch" | "headHeight" | "profile"> & { chamfer?: number; chamferLow?: number };
 
 /**
  * Der Kopf steht auf seinem freien Ende. `inscribed` ist der kleinste Radius
@@ -561,7 +668,7 @@ export function threadHeadChamferLimits(settings: HeadChamferShape) {
   // Bohrung samt Ansenkung - und ein Rest Flanke zwischen den beiden Kegeln.
   const socketCorner = spec.socket / Math.sqrt(3);
   const innen = settings.role === "nut"
-    ? settings.diameter / 2 + normalizeThreadChamfer(settings.chamfer, settings)
+    ? settings.diameter / 2 + Math.max(normalizeThreadChamfer(settings.chamfer, settings), normalizeThreadChamfer(settings.chamferLow ?? settings.chamfer, settings))
     : Math.max(socketCorner, settings.diameter / 2);
   const roomToBore = Math.max(0, inscribed - innen - 0.2);
   const roomToHeight = Math.max(0, chamferRimHeight(settings) * 0.35 - (circumscribed - inscribed));
@@ -717,6 +824,76 @@ function threadProfileSpec(profile: ThreadProfile): ThreadProfileSpecification {
   if (profile === "round") return ROUND_PROFILE;
   if (profile === "whitworth") return WHITWORTH_PROFILE;
   return V_PROFILE;
+}
+
+function profileLevelAt(points: readonly ThreadProfilePoint[], u: number) {
+  const phase = wrapUnit(u);
+  for (let index = 0; index < points.length; index += 1) {
+    const start = points[index];
+    const end = index + 1 < points.length ? points[index + 1] : { u: 1, level: points[0].level };
+    if (phase <= end.u) {
+      const span = end.u - start.u;
+      return span > 0 ? start.level + (end.level - start.level) * ((phase - start.u) / span) : end.level;
+    }
+  }
+  return points[0].level;
+}
+
+/**
+ * The profile with every tooth of the solid `widthUnits` wider along the axis (#256): at each
+ * place the level of the highest point within half that width to either side. Crests grow into
+ * flat tops, flanks move out, and a root narrower than the width fills up. Used for the body a
+ * nut or tapped hole is cut with: a wider cutter leaves a thinner tooth in the part.
+ *
+ * The result is exact at its corners (where a flank or crest of the old profile begins or
+ * ends, moved by half the width either way) and refined where two moved flanks meet.
+ */
+export function widenThreadProfile(points: readonly ThreadProfilePoint[], widthUnits: number): ThreadProfilePoint[] {
+  const half = widthUnits / 2;
+  if (!(half > 0)) return points.map((point) => ({ ...point }));
+  const level = (u: number) => {
+    let best = Math.max(profileLevelAt(points, u - half), profileLevelAt(points, u + half));
+    for (const point of points) {
+      for (const turn of [-1, 0, 1]) {
+        if (Math.abs(point.u + turn - u) <= half) best = Math.max(best, point.level);
+      }
+    }
+    return best;
+  };
+  const known: number[] = [0];
+  for (const point of points) {
+    for (const shift of [0, -half, half]) known.push(wrapUnit(point.u + shift));
+  }
+  const breaks = known.sort((a, b) => a - b).filter((u, index, all) => index === 0 || u - all[index - 1] > 1e-9);
+  const result: ThreadProfilePoint[] = [];
+  const refine = (from: ThreadProfilePoint, toU: number, toLevel: number, depth: number) => {
+    const middle = (from.u + toU) / 2;
+    const expected = (from.level + toLevel) / 2;
+    const actual = level(middle);
+    if (depth < 8 && Math.abs(actual - expected) > 1e-4 && toU - from.u > 1e-6) {
+      const point = { u: middle, level: actual };
+      refine(from, middle, actual, depth + 1);
+      result.push(point);
+      refine(point, toU, toLevel, depth + 1);
+    }
+  };
+  breaks.forEach((u, index) => {
+    const point = { u, level: level(u) };
+    result.push(point);
+    const next = index + 1 < breaks.length ? { u: breaks[index + 1], level: level(breaks[index + 1]) } : { u: 1, level: level(0) };
+    refine(point, next.u, next.level, 0);
+  });
+  // Drop corners that lie on the line between their neighbours; the first point stays, a profile starts at u = 0.
+  return result.filter((point, index, all) => {
+    if (index === 0) return true;
+    const before = all[(index + all.length - 1) % all.length];
+    const after = all[(index + 1) % all.length];
+    const beforeU = index === 0 ? before.u - 1 : before.u;
+    const afterU = index === all.length - 1 ? after.u + 1 : after.u;
+    if (afterU - beforeU <= 0) return true;
+    const along = before.level + (after.level - before.level) * ((point.u - beforeU) / (afterU - beforeU));
+    return Math.abs(along - point.level) > 1e-6;
+  });
 }
 
 /** Tiefe und Punktfolge eines Profils, fuer Tests und Auskunft. */
@@ -935,13 +1112,17 @@ export function threadFootprintPatch(shape: ThreadShapeFields & { width?: number
     const head: HeadShape = { role: settings.role, head: settings.head, diameter, pitch };
     const headHeight = normalizeThreadHeadHeight(settings.headHeight * factor, head);
     const chamfer = normalizeThreadChamfer(settings.chamfer * factor, { role: head.role, diameter: head.diameter, pitch: head.pitch, profile: settings.profile });
+    const chamferLow = normalizeThreadChamfer(settings.chamferLow * factor, { role: head.role, diameter: head.diameter, pitch: head.pitch, profile: settings.profile });
     return {
       ...settings,
       diameter,
       pitch,
+      axialClearance: normalizeThreadAxialClearance(settings.axialClearance, pitch),
+      depth: normalizeThreadDepth(settings.depth * factor, pitch, diameter, settings.flankAngle),
       headHeight,
       chamfer,
-      headChamfer: normalizeThreadHeadChamfer(settings.headChamfer * factor, { ...head, headHeight, chamfer, profile: settings.profile }),
+      chamferLow,
+      headChamfer: normalizeThreadHeadChamfer(settings.headChamfer * factor, { ...head, headHeight, chamfer, chamferLow, profile: settings.profile }),
     };
   })();
   const footprint = drift < 1e-6 ? natural : threadNaturalFootprint(scaled);
@@ -956,9 +1137,13 @@ export function threadFootprintPatch(shape: ThreadShapeFields & { width?: number
     threadPitch: scaled.pitch,
     threadClearance: scaled.clearance,
     threadBoltClearance: scaled.boltClearance,
+    threadAxialClearance: scaled.axialClearance,
+    threadDepth: scaled.depth,
+    threadFlankAngle: scaled.flankAngle,
     threadQuality: scaled.quality,
     threadHeadHeight: scaled.headHeight,
     threadChamfer: scaled.chamfer,
+    threadChamferBottom: scaled.chamferLow,
     threadHeadChamfer: scaled.headChamfer,
   };
 }
@@ -980,7 +1165,12 @@ export function threadBuildPlan(options: ThreadGeometryOptions) {
   const height = Math.max(0.05, options.height);
   const spec = threadSizeSpec(settings.diameter, settings.pitch);
   const allowance = radialAllowance(settings);
-  const profile = threadProfileSpec(settings.profile);
+  const baseProfile = settings.profile === "custom" ? customThreadProfile(settings.pitch, settings.depth, settings.flankAngle) : threadProfileSpec(settings.profile);
+  // A nut or tapped hole is cut with a body whose teeth are wider along the axis by the play (#256).
+  const axialPlay = (settings.role === "bore" || settings.role === "nut") && settings.axialClearance > 1e-6;
+  const profile = axialPlay
+    ? { depthPerPitch: baseProfile.depthPerPitch, points: widenThreadProfile(baseProfile.points, settings.axialClearance / settings.pitch) }
+    : baseProfile;
   const major = settings.diameter / 2 + allowance;
   const minor = Math.max(0.02, major - settings.pitch * profile.depthPerPitch);
   // Mit +1 steigt die Wendel, wenn der Winkel von +x nach +z waechst - um die
@@ -990,6 +1180,7 @@ export function threadBuildPlan(options: ThreadGeometryOptions) {
   const headHeight = Math.min(height * 0.9, settings.headHeight);
   const shaftBottom = settings.role === "screw" ? headHeight : 0;
   const chamfer = Math.min(settings.chamfer, (height - shaftBottom) * 0.45);
+  const chamferLow = Math.min(settings.chamferLow, (height - shaftBottom) * 0.45);
   // Am Schraubenkopf gibt es nichts zu brechen; dort sitzt der Kopf.
   const chamferBottom = settings.role !== "screw";
   // Nach innen geschnittene Gewinde bekommen die Fase andersherum: dort muss
@@ -1019,12 +1210,14 @@ export function threadBuildPlan(options: ThreadGeometryOptions) {
     height,
     spec,
     profile,
+    axialPlay,
     major,
     minor,
     handSign,
     headHeight,
     shaftBottom,
     chamfer,
+    chamferLow,
     chamferBottom,
     inward,
     rimRadii,
@@ -1044,18 +1237,31 @@ export function threadBuildPlan(options: ThreadGeometryOptions) {
 
 export function createThreadGeometry(options: ThreadGeometryOptions) {
   const plan = threadBuildPlan(options);
-  const { settings, height, spec, profile, major, minor, handSign, headHeight, shaftBottom, chamfer, chamferBottom, inward } = plan;
-  const limitRadius = chamfer <= 0.001
+  const { settings, height, spec, profile, major, minor, handSign, headHeight, shaftBottom, chamfer, chamferLow, chamferBottom, inward } = plan;
+  // Any chamfer above zero counts, however small: a zero-width cone leaves the mouth exactly as wide as the outer diameter (forum, 14.10.2026).
+  const lowBroken = chamferBottom && chamferLow > 0;
+  const topBroken = chamfer > 0;
+  // A cone at a mouth of an inside thread goes on, at 45 degrees, down to the core: it ends where
+  // it has cut the crests away, not on a ledge at the outer diameter (#269).
+  const reach = major - minor;
+  const limitRadius = !lowBroken && !topBroken
     ? (_y: number, radius: number) => radius
-    : (y: number, radius: number) => {
-      const fromBottom = chamferBottom ? chamfer - (y - shaftBottom) : 0;
-      const fromTop = chamfer - (height - y);
-      const cut = Math.max(0, fromBottom, fromTop);
-      if (cut <= 0) return radius;
-      return inward ? Math.max(radius, major + cut) : Math.min(radius, Math.max(0.05, major - cut));
-    };
+    : inward
+      ? (y: number, radius: number) => {
+        const fromBottom = lowBroken ? chamferLow - (y - shaftBottom) : -Infinity;
+        const fromTop = topBroken ? chamfer - (height - y) : -Infinity;
+        const cut = Math.max(fromBottom, fromTop);
+        return cut <= -reach ? radius : Math.max(radius, major + cut);
+      }
+      : (y: number, radius: number) => {
+        const fromBottom = lowBroken ? chamferLow - (y - shaftBottom) : 0;
+        const fromTop = topBroken ? chamfer - (height - y) : 0;
+        const cut = Math.max(0, fromBottom, fromTop);
+        if (cut <= 0) return radius;
+        return Math.min(radius, Math.max(0.05, major - cut));
+      };
   const spanTurns = Math.ceil((height - shaftBottom) / settings.pitch) + 4;
-  const bandHeight = chamfer <= 0.001 ? 0 : chamfer + settings.pitch;
+  const bandHeight = !lowBroken && !topBroken ? 0 : Math.max(topBroken ? chamfer : 0, lowBroken ? chamferLow : 0) + settings.pitch;
   const subdivisions = bandHeight > 0 ? CHAMFER_SUBDIVISIONS : 1;
   const denseSpan = Math.min(spanTurns, Math.ceil(bandHeight / settings.pitch) * 2 + 2);
   const pointsPerTurn = profile.points.length;

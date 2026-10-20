@@ -1,23 +1,27 @@
 import type { CrossSection, ManifoldToplevel } from "manifold-3d";
-import { orderedCadSketchPaths, type OrderedCadSketchPath } from "@/lib/sketchCadProfile";
+import { orderedCadSketchPaths, silhouetteSketchProfile, type OrderedCadSketchPath } from "@/lib/sketchCadProfile";
 import type { SketchProfile, SketchStroke, SketchStrokeAlign, SketchStrokeCap, SketchStrokeJoin } from "@/types/layerling";
 
 /**
  * Stroke for sketches (#154): instead of filling its outlines, a sketch can be drawn as a line of
  * a given width. A closed outline becomes a frame - its wall inside, outside or centred on the
- * drawn line, as in Tinkercad (a 0.2 mm outside stroke round a dovetail hole is a print
+ * drawn line, as in similar tools (a 0.2 mm outside stroke round a dovetail hole is a print
  * tolerance). An open line becomes a stripe with chosen corners and ends. The sketch keeps the
  * drawn line; the stroked outline is worked out when the body is built.
  */
 
-export const SKETCH_STROKE_ALIGNS: readonly SketchStrokeAlign[] = ["center", "inside", "outside"];
+export const SKETCH_STROKE_ALIGNS: readonly SketchStrokeAlign[] = ["center", "inside", "outside", "grow", "shrink"];
 export const SKETCH_STROKE_JOINS: readonly SketchStrokeJoin[] = ["miter", "round", "bevel"];
 export const SKETCH_STROKE_CAPS: readonly SketchStrokeCap[] = ["flat", "square", "round"];
 export const DEFAULT_SKETCH_STROKE: SketchStroke = { width: 2, align: "center", join: "miter", cap: "flat" };
 export const MIN_SKETCH_STROKE_WIDTH = 0.05;
 export const MAX_SKETCH_STROKE_WIDTH = 500;
 
+/** The most pieces a curve is cut into, and the fewest; a short or flat curve needs few (#461). */
 const CURVE_SAMPLES = 32;
+const MIN_CURVE_SAMPLES = 4;
+/** How far, in mm, the straight pieces may stray from the curve. */
+const CURVE_TOLERANCE = 0.01;
 const MITER_LIMIT = 4;
 
 type Vec = { x: number; z: number };
@@ -35,8 +39,20 @@ export function normalizeSketchStroke(value: unknown): SketchStroke | undefined 
   };
 }
 
+/**
+ * How many straight pieces a cubic curve is cut into so none strays more than CURVE_TOLERANCE: the
+ * error of n pieces is at most (1/8) * |B''| / n^2, with |B''| at most 6 times the larger second
+ * difference of the control points. A traced drawing has hundreds of short curves; cutting each
+ * into 32 made tens of thousands of edges that the kernel could not build in time (#461).
+ */
+function curveSampleCount(a: Vec, b: Vec, c: Vec, d: Vec): number {
+  const second = Math.max(Math.hypot(a.x - 2 * b.x + c.x, a.z - 2 * b.z + c.z), Math.hypot(b.x - 2 * c.x + d.x, b.z - 2 * c.z + d.z));
+  const pieces = Math.ceil(Math.sqrt((0.75 * second) / CURVE_TOLERANCE));
+  return Math.max(MIN_CURVE_SAMPLES, Math.min(CURVE_SAMPLES, pieces));
+}
+
 /** A path as points, curves broken into short straight pieces; a closed path does not repeat its start. */
-function sampledPath(path: OrderedCadSketchPath): Vec[] {
+export function sampledPath(path: OrderedCadSketchPath): Vec[] {
   const samples: Vec[] = [];
   path.steps.forEach(({ segment, from, to }, stepIndex) => {
     if (stepIndex === 0) samples.push({ x: from.x, z: from.z });
@@ -47,8 +63,9 @@ function sampledPath(path: OrderedCadSketchPath): Vec[] {
       samples.push({ x: to.x, z: to.z });
       return;
     }
-    for (let index = 1; index <= CURVE_SAMPLES; index += 1) {
-      const t = index / CURVE_SAMPLES;
+    const pieces = curveSampleCount(from, first, second, to);
+    for (let index = 1; index <= pieces; index += 1) {
+      const t = index / pieces;
       const u = 1 - t;
       samples.push({
         x: u ** 3 * from.x + 3 * u ** 2 * t * first.x + 3 * u * t ** 2 * second.x + t ** 3 * to.x,
@@ -70,7 +87,7 @@ const toPolygon = (points: Vec[]) => points.map((point) => [point.x, point.z] as
  * Every CrossSection lives in Manifold's WebAssembly memory until it is deleted; the preview
  * builds the stroke again on every edit, so each one is kept here and freed at the end.
  */
-type Keep = <T extends CrossSection>(section: T) => T;
+export type Keep = <T extends CrossSection>(section: T) => T;
 
 function circleAt(runtime: ManifoldToplevel, keep: Keep, center: Vec, radius: number) {
   return keep(keep(runtime.CrossSection.circle(radius, 48)).translate([center.x, center.z]));
@@ -147,12 +164,16 @@ function strokeOpenPath(runtime: ManifoldToplevel, keep: Keep, points: Vec[], st
   return keep(runtime.CrossSection.union(pieces));
 }
 
-/** The closed outlines as a frame of `width`: inside, outside or centred on the drawn line. */
-function strokeClosedPaths(runtime: ManifoldToplevel, keep: Keep, loops: Vec[][], stroke: SketchStroke): CrossSection | null {
-  if (!loops.length) return null;
-  const region = keep(new runtime.CrossSection(loops.map(toPolygon), "EvenOdd"));
+/**
+ * A filled region as the stroke asks: a frame of `width` inside, outside or centred on its
+ * edge, or ("grow", #215) the region itself widened by `width`, or ("shrink", #558) narrowed by it - a filled base layer under a
+ * text or logo for a multicolour print. Text fills (textFill.ts) use this for their letters.
+ */
+export function strokeRegion(runtime: ManifoldToplevel, keep: Keep, region: CrossSection, stroke: SketchStroke): CrossSection {
   const joinType = stroke.join === "round" ? "Round" : stroke.join === "bevel" ? "Square" : "Miter";
   const grow = (delta: number) => (delta === 0 ? region : keep(region.offset(delta, joinType, MITER_LIMIT, 48)));
+  if (stroke.align === "grow") return grow(stroke.width);
+  if (stroke.align === "shrink") return grow(-stroke.width);
   const [outerDelta, innerDelta] = stroke.align === "inside"
     ? [0, -stroke.width]
     : stroke.align === "outside"
@@ -161,11 +182,18 @@ function strokeClosedPaths(runtime: ManifoldToplevel, keep: Keep, loops: Vec[][]
   return keep(grow(outerDelta).subtract(grow(innerDelta)));
 }
 
+/** The closed outlines as a frame of `width`: inside, outside or centred on the drawn line, or widened. */
+function strokeClosedPaths(runtime: ManifoldToplevel, keep: Keep, loops: Vec[][], stroke: SketchStroke): CrossSection | null {
+  if (!loops.length) return null;
+  const region = keep(new runtime.CrossSection(loops.map(toPolygon), "EvenOdd"));
+  return strokeRegion(runtime, keep, region, stroke);
+}
+
 /**
  * The outline the stroked sketch fills, as a sketch of straight lines the usual extrusion builds.
  * Null when there is nothing to stroke (no stroke set, or the lines left no area).
  */
-export function strokedSketchProfile(runtime: ManifoldToplevel, profile: SketchProfile): SketchProfile | null {
+export function strokedSketchProfile(runtime: ManifoldToplevel, profile: SketchProfile, options: { clipToRevolveSide?: boolean } = {}): SketchProfile | null {
   const stroke = normalizeSketchStroke(profile.stroke);
   if (!stroke) return null;
   const paths = orderedCadSketchPaths(profile);
@@ -181,7 +209,11 @@ export function strokedSketchProfile(runtime: ManifoldToplevel, profile: SketchP
     const parts = [strokeClosedPaths(runtime, keep, closed, stroke), ...open.map((line) => strokeOpenPath(runtime, keep, line, stroke))]
       .filter((part): part is CrossSection => Boolean(part));
     if (!parts.length) return null;
-    const result = keep(keep(runtime.CrossSection.union(parts)).simplify(1e-6));
+    const stroked = keep(keep(runtime.CrossSection.union(parts)).simplify(1e-6));
+    // A revolve turns what lies left of its axis (x <= 0); a wide line near the axis may reach across it.
+    const result = options.clipToRevolveSide
+      ? keep(stroked.intersect(keep(new runtime.CrossSection([[[-1e6, -1e6], [0, -1e6], [0, 1e6], [-1e6, 1e6]]]))))
+      : stroked;
     polygons = result.toPolygons();
     if (!polygons.length || result.area() <= 1e-9) return null;
   } finally {
@@ -195,4 +227,19 @@ export function strokedSketchProfile(runtime: ManifoldToplevel, profile: SketchP
     ids.forEach((id, index) => segments.push({ id: `stroke-${loopIndex}-s${index}`, startId: id, endId: ids[(index + 1) % ids.length], kind: "line" }));
   });
   return { points, segments };
+}
+
+/**
+ * A sketch with No holes and a "Wider" line (#215) whose wider parts close a pocket between
+ * them: the polygon stroke of its outline with only the outer rings kept, so the pocket is filled
+ * as for a text. Null when no pocket closes - the exact build of the line is the better one then -
+ * or when the line leaves nothing. `profile` is the sketch with its own holes already left out.
+ */
+export function filledGrowPockets(runtime: ManifoldToplevel, profile: SketchProfile): SketchProfile | null {
+  if (profile.stroke?.align !== "grow") return null;
+  const stroked = strokedSketchProfile(runtime, profile);
+  if (!stroked) return null;
+  const filled = silhouetteSketchProfile(stroked);
+  const closedRings = (sketch: SketchProfile) => orderedCadSketchPaths(sketch).filter((path) => path.closed).length;
+  return closedRings(filled) < closedRings(stroked) ? filled : null;
 }

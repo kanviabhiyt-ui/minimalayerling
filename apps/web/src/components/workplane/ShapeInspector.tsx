@@ -3,8 +3,8 @@
 import { displayY, displayYTurn, insideZ, insideZTurn } from "@/lib/displayAxes";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { guideChapterForShape, guideSectionForShape } from "@/lib/guideLinks";
-import { ChevronDown, ChevronUp, Cylinder, Eye, EyeOff, Lock, Pencil, RotateCcw, Split, Unlock } from "lucide-react";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { ChevronDown, ChevronUp, Cylinder, Eye, EyeOff, FolderOpen, Grid3x3, Layers, Lock, Minus, Pencil, Plus, RefreshCw, RotateCcw, Split, Tags, Unlock } from "lucide-react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import {
   DEFAULT_GEAR_HELIX_ANGLE,
   DEFAULT_GEAR_HELIX_QUALITY,
@@ -21,7 +21,31 @@ import {
   normalizeGearToothSize,
   normalizeGearToothWidth,
   normalizeGearType,
+  gearTypeHasHelix,
   gearToothPitch,
+  DEFAULT_GEAR_BACKLASH,
+  involuteGearDiameter,
+  involuteGearModule,
+  involuteGearPair,
+  MAX_GEAR_BACKLASH,
+  MAX_GEAR_PRESSURE_ANGLE,
+  MIN_GEAR_PRESSURE_ANGLE,
+  normalizeGearBacklash,
+  normalizeGearPressureAngle,
+  normalizeGearProfile,
+  DEFAULT_GEAR_RIM,
+  MAX_GEAR_RIM,
+  MIN_GEAR_RIM,
+  gearAddendum,
+  gearModuleOf,
+  gearSizeForModule,
+  gearToothProfile,
+  gearTypeIsModular,
+  gearUsesModule,
+  normalizeGearRim,
+  rackMinDepth,
+  rackModule,
+  rackToothHeight,
 } from "@/lib/gearGeometry";
 import {
   MAX_THREAD_CLEARANCE,
@@ -37,6 +61,13 @@ import {
   normalizeThreadChamfer,
   normalizeThreadClearance,
   normalizeThreadBoltClearance,
+  normalizeThreadAxialClearance,
+  normalizeThreadDepth,
+  normalizeThreadFlankAngle,
+  threadDepthLimits,
+  MIN_THREAD_FLANK_ANGLE,
+  MAX_THREAD_FLANK_ANGLE,
+  threadAxialClearanceLimit,
   MIN_THREAD_BOLT_CLEARANCE,
   MAX_THREAD_BOLT_CLEARANCE,
   normalizeThreadDiameter,
@@ -125,18 +156,63 @@ import {
 } from "@/lib/bentTubeGeometry";
 import { displayStepFromMillimeters, formatFractionalInches, showsInchFractions, displayToMillimeters, formatMeasurementNumber, lengthDisplayUnit, measurementOptionLabel, millimetersToDisplay, parseMeasurementInput, resolveMeasurementInput } from "@/lib/measurementUnits";
 import { t, type MessageKey } from "@/lib/i18n";
+import { localizedError } from "@/lib/userErrors";
 import { displayShapeName, makeShapeFromAsset, renamedShapeName } from "@/lib/shapeCatalog";
+import { cylinderToEllipsePatch } from "@/lib/cylinderToEllipse";
 import { shapeDefaultsAsset, shapeDefaultsFromShape } from "@/lib/shapeDefaults";
 import { MAX_SCREW_HOLE_ANGLE, MIN_SCREW_HOLE_ANGLE, normalizeScrewHoleAngle, normalizeScrewHoleHeadDepth, normalizeScrewHoleShaft } from "@/lib/screwHoleGeometry";
 import { MAX_TEARDROP_TIP_ANGLE, MIN_TEARDROP_TIP_ANGLE, normalizeTeardropTipAngle, teardropHeightForTipAngle, teardropTipAngle } from "@/lib/teardropGeometry";
 import { MAX_DOVETAIL_CLEARANCE, normalizeDovetailClearance, normalizeDovetailNeckWidth } from "@/lib/dovetailGeometry";
-import { MAX_KNURL_ANGLE, MIN_KNURL_ANGLE, MIN_KNURL_COUNT, MIN_KNURL_DEPTH, knurlSettings, maxKnurlChamfer, maxKnurlCount, maxKnurlDepth, normalizeKnurlAngle, normalizeKnurlChamfer, normalizeKnurlCount, normalizeKnurlDepth, normalizeKnurlPattern } from "@/lib/knurlGeometry";
+import { DEFAULT_SKETCH_STROKE, MAX_SKETCH_STROKE_WIDTH, MIN_SKETCH_STROKE_WIDTH, normalizeSketchStroke, SKETCH_STROKE_JOINS } from "@/lib/sketchStroke";
+import { MAX_TEXT_EDGE, MIN_TEXT_EDGE, normalizeTextEdge } from "@/lib/textEdge";
+import { wheelBaseStep, wheelNextValue, wheelTurn } from "@/lib/wheelValueStep";
+import { textHasFill } from "@/lib/textFill";
+import { TEXT_FILL_CHOICES, textFillChoice, textLineSettingsInView, textStrokeForChoice, textStrokeWider, type TextFillChoice } from "@/lib/textFillChoice";
+import { MAX_TEXT_LAYERS, MAX_TEXT_LAYER_GROW, MIN_TEXT_LAYER_HEIGHT, namesFromList, type NameTagKeyring, type TextLayer } from "@/lib/textLayers";
+import { DEFAULT_KEYRING_DIAMETER, MAX_TEXT_SPACING, MIN_KEYRING_DIAMETER, MIN_TEXT_SPACING, TEXT_KEYRING_SIDES } from "@/lib/textGeometry";
+import { addTextLayer, MIN_LETTER_SIZE, MIN_NAME_TAG_LAYERS, NAME_TAG_GAP, NAME_TAG_LAYERS, NAME_TAG_LETTER_SIZE, removeTextLayer, textLetterSize, textLetterSizePatch, textSpacingPatch, type NameTagStack } from "@/lib/nameTag";
+import { FONT_MANAGER_OPTION, requestFontManager } from "@/lib/fontManagerEvents";
+import { QR_BYTE_CAPACITY, qrByteLength, qrTextFits, type QrCodeSettings } from "@/lib/qrCode";
+import { ICON_TAG_LAYERS, iconTagFitCount, MAX_ICON_TAG_WIDTH, MAX_ICON_TAGS, MIN_ICON_TAG_WIDTH, normalizeIconTagCount, type IconLayerStack } from "@/lib/iconTag";
+import { PICTURE_FILE_ACCEPT } from "@/lib/pictureIcon";
+import { customFontList, textFontLabel } from "@/lib/textFonts";
+import { MIN_SLOT_END_RATIO, normalizeSlotEndRatio, taperedSlotOutline } from "@/lib/slotGeometry";
+import { loftMeasures, loftShapePatch, loftTiltLimit, maxLoftWall, MAX_LOFT_SIDES, MAX_LOFT_TWIST, MIN_LOFT_SIDES, MIN_LOFT_SIZE, normalizeLoftOutline, type LoftMeasures } from "@/lib/loftGeometry";
+import { MAX_KNURL_ANGLE, MIN_KNURL_ANGLE, MIN_KNURL_COUNT, MIN_KNURL_DEPTH, knurlSettings, maxKnurlChamfer, maxKnurlCount, maxKnurlDepth, maxRoundKnurlDepth, normalizeKnurlAngle, normalizeKnurlChamfer, normalizeKnurlCount, normalizeKnurlDepth, normalizeKnurlPattern } from "@/lib/knurlGeometry";
+import {
+  DEFAULT_GRIDFINITY_LABEL_CORNER,
+  GRIDFINITY_LABEL_WALL_KEYS,
+  GRIDFINITY_SCOOP_WALL_KEYS,
+  MAX_GRIDFINITY_HEIGHT_UNITS,
+  MIN_GRIDFINITY_FLOOR_HEIGHT,
+  MIN_GRIDFINITY_LABEL_WIDTH,
+  MIN_GRIDFINITY_SCOOP_RADIUS,
+  MIN_GRIDFINITY_UNITS,
+  gridfinityFloorFits,
+  gridfinityFloorHeight,
+  gridfinityFloorMaxHeight,
+  gridfinityLabelCornerSize,
+  gridfinityLabelFits,
+  gridfinityLabelLength,
+  gridfinityLabelLimits,
+  gridfinityLabelMaxCornerSize,
+  gridfinityLabelMaxWidth,
+  gridfinityLabelWidth,
+  gridfinityMaxUnits,
+  gridfinityPlan,
+  gridfinityScoopFits,
+  gridfinityScoopMaxRadius,
+  gridfinityScoopRadius,
+  gridfinityShapePatch,
+  normalizeGridfinityType,
+} from "@/lib/gridfinityGeometry";
 import { MAX_HINGE_CLEARANCE, MAX_HINGE_KNUCKLES, MIN_HINGE_CLEARANCE, MIN_HINGE_KNUCKLES, hingePlan, minimumHingeDepth, normalizeHingeClearance, normalizeHingeKnuckles, normalizeHingeLeafThickness, normalizeHingePinDiameter } from "@/lib/hingeGeometry";
 import { useLanguage } from "@/lib/useLanguage";
 import { useMovablePanel, type MovablePanelOptions } from "@/lib/useMovablePanel";
 import { isNonSolidShapeKind, resizedShapeSize, shapeDepth, shapeHasTaper, shapeOverallFootprintDimensions, shapeSupportsTaper, shapeTaperDimensions, shapeWidth } from "@/lib/workplaneShapes";
-import { normalizeSketchRevolveSettings } from "@/lib/sketchRevolve";
+import { MAX_SKETCH_REVOLVE_TURNS, normalizeSketchRevolveSettings } from "@/lib/sketchRevolve";
 import { roundSideCount } from "@/lib/roundSideCount";
+import { torusTessellation } from "@/lib/torusTessellation";
 import { normalizePyramidTop } from "@/lib/pyramidGeometry";
 import {
   MAX_SPRING_QUALITY,
@@ -150,13 +226,18 @@ import {
   springWireLimits,
 } from "@/lib/springGeometry";
 import { regularPolygonAspect } from "@/lib/regularPolygonFootprint";
-import { DEFAULT_TAPER_DIMENSION_MAX, MAX_HIGH_RESOLUTION_SIDES, MAX_HIGH_RESOLUTION_STEPS, customSnapGridLabel, shapeDimensionLimit, snapGridOptions } from "@/lib/workplaneSettings";
-import type { BentTubeInnerProfile, BentTubeProfile, CustomSnapGrid, GearType, GridSize, MeasurementAccuracy, ShapeCustomization, ThreadHead, ThreadProfile, ThreadRole, WorkplaneShape, WorkplaneWorkspaceSettings } from "@/types/layerling";
+import { DEFAULT_TAPER_DIMENSION_MAX, MAX_HIGH_RESOLUTION_SIDES, MAX_HIGH_RESOLUTION_STEPS, POSITION_TYPED_LIMIT, RULER_MAX_LENGTH, customSnapGridLabel, positionReach, shapeDimensionLimit, snapGridOptions, snapGridStep } from "@/lib/workplaneSettings";
+import { printerPresetById } from "@/lib/printBed";
+import type { BentTubeInnerProfile, BentTubeProfile, CustomSnapGrid, GearType, GridSize, MeasurementAccuracy, ShapeCustomization, SketchProfile, SketchStroke, SketchStrokeAlign, SketchStrokeJoin, ThreadHead, ThreadProfile, ThreadRole, WorkplaneShape, WorkplaneWorkspaceSettings } from "@/types/layerling";
 import { selectWholeValue } from "@/lib/numberField";
-import { useRecentColors } from "@/lib/recentColors";
+import { formulaMatchesValue, formulaToRemember, withFieldFormula, type FieldFormulas } from "@/lib/fieldFormulas";
+import { useKeptColors, useRecentColors } from "@/lib/recentColors";
+import { ColorKeepRows } from "@/components/workplane/ColorKeepRows";
 import { canToggleGroupColors, groupShowsPartColors } from "@/lib/groupColors";
 import { shapePivotFromWorld, shapePivotWorld } from "@/lib/rotationPivot";
 import { signedDegrees } from "@/lib/geometryRotation";
+import { orientedMeasures, withOrientedMeasures } from "@/lib/orientedMeasures";
+import { tubeAfterInner, tubeAfterOuter, tubeInnerDiameter } from "@/lib/tubeDiameters";
 
 /**
  * Docked at the right edge, full height. Moved away, it floats: no longer
@@ -198,12 +279,15 @@ const SOLID_COLORS = [
   "#4b5563",
   "#111111",
 ];
-const TEXT_FONT_OPTIONS = ["Multilanguage", "Sans", "Serif", "Script", "Monospace", "Rounded", "Stencil"];
+const TEXT_FONT_OPTIONS = ["Multilanguage", "Sans", "Serif", "Script", "Monospace", "Rounded", "Stencil", "Japanese"];
 /** `label` traegt den Katalogschluessel, nicht den fertigen Text. */
 const GEAR_TYPE_OPTIONS: Array<{ value: GearType; label: MessageKey }> = [
   { value: "spur", label: "gear.spur" },
   { value: "helical", label: "gear.helical" },
+  { value: "herringbone", label: "gear.herringbone" },
   { value: "bevel", label: "gear.bevel" },
+  { value: "internal", label: "gear.internal" },
+  { value: "rack", label: "gear.rack" },
 ];
 const BENT_TUBE_PROFILE_OPTIONS: Array<{ value: BentTubeProfile; label: MessageKey }> = [
   { value: "round", label: "bentTube.profileRound" },
@@ -227,6 +311,7 @@ const THREAD_PROFILE_OPTIONS: Array<{ value: ThreadProfile; label: MessageKey }>
   { value: "trapezoidal", label: "thread.profileTrapezoidal" },
   { value: "round", label: "thread.profileRound" },
   { value: "whitworth", label: "thread.profileWhitworth" },
+  { value: "custom", label: "thread.profileCustom" },
 ];
 
 type RangePropertyConfig = {
@@ -240,6 +325,8 @@ type RangePropertyConfig = {
   step?: number;
   /** Zusaetzlich zur Sperre des ganzen Objekts, etwa bei automatischen Werten. */
   disabled?: boolean;
+  /** A line under the row saying what the value measures (#215). */
+  hint?: string;
   onChange: (value: number) => void;
 };
 
@@ -285,6 +372,11 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
+/** A measure in a sentence: at most two decimals, none when it is whole (24 mm, module 1.5). */
+function plainNumber(value: number) {
+  return String(Math.round(value * 100) / 100);
+}
+
 function formatPropertyNumber(value: number, accuracy: MeasurementAccuracy, step: number) {
   if (step >= 1) return String(Math.round(value));
   return formatMeasurementNumber(value, accuracy, step);
@@ -294,7 +386,7 @@ const RELATIVE_SIZE_PROPERTY_IDS = new Set(["width", "height", "length", "diamet
 const ROTATION_PROPERTY_IDS = new Set(["rotateX", "rotateY", "rotateZ"]);
 
 function propertyUsesLengthUnit(key: string) {
-  return ["positionX", "positionY", "positionZ", "pivotX", "pivotY", "pivotZ", "radius", "length", "width", "height", "bevel", "topRadius", "baseRadius", "thickness", "toothSize", "toothWidth", "centerHole", "topLength", "topWidth", "bottomLength", "bottomWidth", "diameter", "pitch", "clearance", "boltClearance", "threadLength", "headHeight", "chamfer", "headChamfer", "wire", "starOuterSize", "starInnerSize", "starOuterFillet", "starInnerFillet", "heartTipFillet", "crescentThickness", "crescentTipFillet", "honeycombCellSize", "honeycombWallThickness", "honeycombFrameWidth", "cornerFillet", "topBottomFillet", "bentTubeSize", "bentTubeWall", "bentTubeSegmentLength", "bentTubeBendRadius", "dovetailNeckWidth", "dovetailClearance", "hingePinDiameter", "hingeLeafThickness", "hingeClearance", "screwHoleShaft", "screwHoleHeadDepth", "knurlDepth", "knurlChamfer"].includes(key);
+  return ["textLineWidth", "textEdgeSize", "letterSize", "iconWidth", "keyringDiameter", "positionX", "positionY", "positionZ", "pivotX", "pivotY", "pivotZ", "radius", "length", "width", "height", "bevel", "topRadius", "baseRadius", "thickness", "outerDiameter", "innerDiameter", "textRadius", "extrudeTopOffsetX", "extrudeTopOffsetZ", "toothSize", "toothWidth", "gearBacklash", "centerHole", "slotSmallEnd", "slotCentreDistance", "sketchLineWidth", "topLength", "topWidth", "bottomLength", "bottomWidth", "diameter", "pitch", "clearance", "axialClearance", "boltClearance", "threadDepth", "threadCoreDiameter", "threadLength", "headHeight", "chamfer", "chamferBottom", "headChamfer", "wire", "starOuterSize", "starInnerSize", "starOuterFillet", "starInnerFillet", "heartTipFillet", "crescentThickness", "crescentTipFillet", "honeycombCellSize", "honeycombWallThickness", "honeycombFrameWidth", "cornerFillet", "topBottomFillet", "bentTubeSize", "bentTubeWall", "bentTubeSegmentLength", "bentTubeBendRadius", "dovetailNeckWidth", "dovetailClearance", "hingePinDiameter", "hingeLeafThickness", "hingeClearance", "screwHoleShaft", "screwHoleHeadDepth", "knurlDepth", "knurlChamfer", "loftBottomWidth", "loftBottomDepth", "loftTopWidth", "loftTopDepth", "loftBottomCorner", "loftTopCorner", "loftOffsetX", "loftOffsetZ", "loftWall", "gridfinityLabelBackLength", "gridfinityLabelBackOffset", "gridfinityLabelBackWidth", "gridfinityLabelCornerSize", "gridfinityLabelFrontLength", "gridfinityLabelFrontOffset", "gridfinityLabelFrontWidth", "gridfinityLabelLeftLength", "gridfinityLabelLeftOffset", "gridfinityLabelLeftWidth", "gridfinityLabelRightLength", "gridfinityLabelRightOffset", "gridfinityLabelRightWidth", "gridfinityScoopRadius", "gridfinityFloorHeight"].includes(key);
 }
 
 /**
@@ -327,6 +419,49 @@ function roundSideProperties(
       step: 1,
       disabled: followsSize,
       onChange: (sides) => onUpdate({ sides: Math.round(sides) }),
+    },
+  ];
+}
+
+/**
+ * Der Torus hat zwei Zahlen: Seiten rund um den Ring, Stufen rund um den Wulst. Beide folgen
+ * zusammen der Groesse, bis der Schalter sie festhaelt (#272).
+ */
+function torusSideProperties(
+  shape: WorkplaneShape,
+  width: number,
+  depth: number,
+  onUpdate: ShapeInspectorUpdate,
+): ShapePropertyConfig[] {
+  const followsSize = shape.sides === undefined && shape.steps === undefined;
+  const effective = torusTessellation(shape, width, depth, shape.height);
+  return [
+    {
+      type: "toggle",
+      id: "sidesFollowSize",
+      label: t("prop.sidesFollowSize"),
+      value: followsSize,
+      onChange: (follows) => onUpdate(follows ? { sides: undefined, steps: undefined } : { sides: effective.ringSides, steps: effective.tubeSteps }),
+    },
+    {
+      id: "sides",
+      label: t("prop.torusSides"),
+      value: effective.ringSides,
+      min: 12,
+      max: MAX_HIGH_RESOLUTION_SIDES,
+      step: 1,
+      disabled: followsSize,
+      onChange: (sides) => onUpdate({ sides: Math.round(sides), steps: shape.steps ?? effective.tubeSteps }),
+    },
+    {
+      id: "steps",
+      label: t("prop.torusSteps"),
+      value: effective.tubeSteps,
+      min: 6,
+      max: MAX_HIGH_RESOLUTION_STEPS,
+      step: 1,
+      disabled: followsSize,
+      onChange: (steps) => onUpdate({ steps: Math.round(steps), sides: shape.sides ?? effective.ringSides }),
     },
   ];
 }
@@ -387,9 +522,23 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
     const updateRevolve = (patch: Partial<typeof settings>) => onUpdate({ sketchRevolve: normalizeSketchRevolveSettings({ ...settings, ...patch }) });
     return [
       { id: "startAngle", label: t("prop.startAngle"), value: settings.startAngle, min: 0, max: 359, step: 1, onChange: (startAngle) => updateRevolve({ startAngle }) },
-      { id: "sweep", label: t("prop.sweep"), value: settings.sweepAngle, min: -360, max: 360, step: 1, onChange: (sweepAngle) => updateRevolve({ sweepAngle }) },
+      // With a pitch the profile winds up as one strand; the sweep is then counted in turns
+      // (negative winds left-handed), and a pitch of 0 turns it back into rings.
+      ...(settings.pitch
+        ? [{ id: "turns", label: t("prop.turns"), value: settings.sweepAngle / 360, min: -MAX_SKETCH_REVOLVE_TURNS, max: MAX_SKETCH_REVOLVE_TURNS, step: 0.25, onChange: (turns: number) => updateRevolve({ sweepAngle: turns * 360 }) }]
+        : [{ id: "sweep", label: t("prop.sweep"), value: settings.sweepAngle, min: -360, max: 360, step: 1, onChange: (sweepAngle: number) => updateRevolve({ sweepAngle }) }]),
+      { id: "pitch", label: t("prop.pitch"), value: settings.pitch ?? 0, min: 0, max: 100, step: 0.05, onChange: (pitch: number) => updateRevolve({ pitch, sweepAngle: pitch > 0 ? settings.sweepAngle : Math.max(-360, Math.min(360, settings.sweepAngle)) }) },
       // An exact revolved body is round at any size; the side count only shapes the mesh of an older one.
       ...(shape.cadBrep ? [] : [{ id: "sides", label: t("prop.sides"), value: settings.sides, min: 3, max: MAX_HIGH_RESOLUTION_SIDES, step: 1, onChange: (sides: number) => updateRevolve({ sides }) }]),
+      { id: "length", label: t("prop.length"), value: depth, min: MIN_SHAPE_SIZE, max: 160, onChange: setDepth },
+      { id: "width", label: t("prop.width"), value: width, min: MIN_SHAPE_SIZE, max: 160, onChange: setWidth },
+      { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 160, onChange: setHeight },
+    ];
+  }
+
+  if (shape.sketchProfile) {
+    return [
+      ...sketchFillProperties(shape.sketchProfile, onUpdate),
       { id: "length", label: t("prop.length"), value: depth, min: MIN_SHAPE_SIZE, max: 160, onChange: setDepth },
       { id: "width", label: t("prop.width"), value: width, min: MIN_SHAPE_SIZE, max: 160, onChange: setWidth },
       { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 160, onChange: setHeight },
@@ -690,7 +839,7 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
     ];
   }
 
-  if (shape.kind === "counterbore" || shape.kind === "countersink") {
+  if (shape.kind === "counterbore" || shape.kind === "countersink" || shape.kind === "doubleCountersink") {
     const shaft = normalizeScrewHoleShaft(shape.screwHoleShaft, width);
     const shaftProperty: ShapePropertyConfig = {
       id: "screwHoleShaft",
@@ -761,18 +910,126 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         id: "knurlPattern",
         label: t("prop.knurlPattern"),
         value: knurl.pattern,
-        options: [{ value: "straight", label: t("knurl.straight") }, { value: "diamond", label: t("knurl.diamond") }],
-        hint: t(knurl.pattern === "diamond" ? "knurl.diamondHint" : "knurl.straightHint"),
+        options: [{ value: "straight", label: t("knurl.straight") }, { value: "diamond", label: t("knurl.diamond") }, { value: "round", label: t("knurl.round") }],
+        hint: t(knurl.pattern === "diamond" ? "knurl.diamondHint" : knurl.pattern === "round" ? "knurl.roundHint" : "knurl.straightHint"),
         onChange: (value) => onUpdate({ knurlPattern: normalizeKnurlPattern(value) }),
       },
       { id: "diameter", label: t("prop.diameter"), value: width, min: MIN_SHAPE_SIZE, max: 160, onChange: setCylinderDiameter },
       { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 160, onChange: setHeight },
       { id: "knurlCount", label: t("prop.knurlCount"), value: knurl.count, min: MIN_KNURL_COUNT, max: maxKnurlCount(width), step: 1, onChange: (value) => onUpdate({ knurlCount: normalizeKnurlCount(value, width) }) },
-      { id: "knurlDepth", label: t("prop.knurlDepth"), value: knurl.depth, min: MIN_KNURL_DEPTH, max: maxKnurlDepth(width), step: 0.05, onChange: (value) => onUpdate({ knurlDepth: normalizeKnurlDepth(value, width) }) },
+      {
+        id: "knurlDepth",
+        label: t("prop.knurlDepth"),
+        value: knurl.depth,
+        min: MIN_KNURL_DEPTH,
+        // Round grooves stay below half a pitch, or the ridges would bulge (#201).
+        max: knurl.pattern === "round" ? Math.min(maxKnurlDepth(width), maxRoundKnurlDepth(width, knurl.count)) : maxKnurlDepth(width),
+        step: 0.05,
+        onChange: (value) => onUpdate({ knurlDepth: normalizeKnurlDepth(value, width) }),
+      },
       { id: "knurlChamfer", label: t("prop.knurlChamfer"), value: knurl.chamfer, min: 0, max: Math.max(0.05, maxKnurlChamfer(width, shape.height)), step: 0.05, onChange: (value) => onUpdate({ knurlChamfer: normalizeKnurlChamfer(value, width, shape.height) }) },
     ];
     if (knurl.pattern === "diamond") {
       properties.push({ id: "knurlAngle", label: t("prop.knurlAngle"), value: knurl.angle, min: MIN_KNURL_ANGLE, max: MAX_KNURL_ANGLE, step: 1, onChange: (value) => onUpdate({ knurlAngle: normalizeKnurlAngle(value) }) });
+    }
+    return properties;
+  }
+
+  if (shape.kind === "gridfinity") {
+    const plan = gridfinityPlan({ ...shape, depth });
+    // The size is whole grid units; every change writes the box they make.
+    const apply = (next: Parameters<typeof gridfinityShapePatch>[1]) => {
+      const patch = gridfinityShapePatch({ ...shape, depth }, next);
+      onUpdate({ ...patch, size: resizedShapeSize(patch.width, patch.depth) });
+    };
+    const properties: ShapePropertyConfig[] = [
+      {
+        type: "select",
+        id: "gridfinityType",
+        label: t("prop.gridfinityType"),
+        value: plan.type,
+        options: [{ value: "bin", label: t("gridfinity.bin") }, { value: "baseplate", label: t("gridfinity.baseplate") }],
+        hint: t(plan.type === "bin" ? "gridfinity.binHint" : "gridfinity.baseplateHint"),
+        onChange: (value) => apply({ type: normalizeGridfinityType(value) }),
+      },
+    ];
+    if (plan.type === "bin") {
+      properties.push({ type: "toggle", id: "gridfinityHalfGrid", label: t("prop.gridfinityHalfGrid"), value: plan.halfGrid, onChange: (value) => apply({ halfGrid: value }) });
+    }
+    const maxUnits = gridfinityMaxUnits(shape);
+    properties.push(
+      { id: "gridfinityUnitsX", label: t("prop.gridfinityUnitsX"), value: plan.count.x, min: MIN_GRIDFINITY_UNITS, max: maxUnits, step: 1, hint: plan.halfGrid ? t("gridfinity.halfGridHint") : undefined, onChange: (value) => apply({ x: Math.round(value) }) },
+      { id: "gridfinityUnitsZ", label: t("prop.gridfinityUnitsZ"), value: plan.count.z, min: MIN_GRIDFINITY_UNITS, max: maxUnits, step: 1, onChange: (value) => apply({ z: Math.round(value) }) },
+    );
+    if (plan.type === "bin") {
+      properties.push(
+        { id: "gridfinityUnitsY", label: t("prop.gridfinityUnitsY"), value: plan.count.y, min: MIN_GRIDFINITY_UNITS, max: MAX_GRIDFINITY_HEIGHT_UNITS, step: 1, onChange: (value) => apply({ y: Math.round(value) }) },
+        { type: "toggle", id: "gridfinityLip", label: t("prop.gridfinityLip"), value: plan.lip, onChange: (value) => apply({ lip: value }) },
+        { type: "toggle", id: "gridfinityMagnets", label: t("prop.gridfinityMagnets"), value: plan.magnets, onChange: (value) => onUpdate({ gridfinityMagnets: value }) },
+      );
+    }
+    const fields = { ...shape, depth };
+    if (gridfinityFloorFits(fields)) {
+      // The floor (#455): raised, it leaves a bin blank to cut shapes into; it decides what room the shelves and scoops have.
+      const maxFloor = gridfinityFloorMaxHeight(fields);
+      properties.push({ id: "gridfinityFloorHeight", label: t("prop.gridfinityFloorHeight"), value: gridfinityFloorHeight(fields), min: MIN_GRIDFINITY_FLOOR_HEIGHT, max: maxFloor, step: 0.05, hint: t("gridfinity.floorHeightHint"), onChange: (value) => onUpdate({ gridfinityFloorHeight: clamp(value, MIN_GRIDFINITY_FLOOR_HEIGHT, maxFloor) }) });
+    }
+    if (gridfinityLabelFits(fields)) {
+      // Label shelves (#455): each wall's switch with its own width, length and position under it, then the corners they share.
+      const walls = [
+        { wall: "back", label: "prop.gridfinityLabelBack" },
+        { wall: "front", label: "prop.gridfinityLabelFront" },
+        { wall: "left", label: "prop.gridfinityLabelLeft" },
+        { wall: "right", label: "prop.gridfinityLabelRight" },
+      ] as const;
+      walls.forEach(({ wall, label }) => {
+        const keys = GRIDFINITY_LABEL_WALL_KEYS[wall];
+        const { on } = keys;
+        properties.push({ type: "toggle", id: on, label: t(label), value: shape[on] === true, onChange: (value) => onUpdate({ [on]: value }) });
+        if (shape[on] !== true) return;
+        const maxWidth = gridfinityLabelMaxWidth(fields, wall);
+        const limits = gridfinityLabelLimits(fields, wall);
+        // What the geometry builds: 0 for wall to wall, else at least the shortest shelf. A typed length is kept within the wall,
+        // a typed width within the bin across it.
+        const length = gridfinityLabelLength(fields, wall);
+        properties.push(
+          { id: keys.width, label: t("prop.gridfinityLabelWidth"), value: gridfinityLabelWidth(fields, wall), min: MIN_GRIDFINITY_LABEL_WIDTH, max: Math.max(MIN_GRIDFINITY_LABEL_WIDTH, maxWidth), step: 0.5, onChange: (value) => onUpdate({ [keys.width]: clamp(value, MIN_GRIDFINITY_LABEL_WIDTH, limits.across) }) },
+          { id: keys.length, label: t("prop.gridfinityLabelLength"), value: Math.min(length, limits.length), min: 0, max: limits.length, step: 1, hint: t("gridfinity.labelLengthHint"), onChange: (value) => onUpdate({ [keys.length]: clamp(value, 0, limits.length) }) },
+        );
+        if (limits.offset > 0) {
+          properties.push({ id: keys.offset, label: t("prop.gridfinityLabelOffset"), value: clamp(shape[keys.offset] ?? 0, -limits.offset, limits.offset), min: -limits.offset, max: limits.offset, step: 1, onChange: (value) => onUpdate({ [keys.offset]: value }) });
+        }
+      });
+      if (walls.some(({ wall }) => shape[GRIDFINITY_LABEL_WALL_KEYS[wall].on] === true)) {
+        properties.push(
+          {
+            type: "select",
+            id: "gridfinityLabelCorner",
+            label: t("prop.gridfinityLabelCorner"),
+            value: shape.gridfinityLabelCorner ?? DEFAULT_GRIDFINITY_LABEL_CORNER,
+            options: [{ value: "round", label: t("gridfinity.labelRound") }, { value: "chamfer", label: t("gridfinity.labelChamfer") }],
+            onChange: (value) => onUpdate({ gridfinityLabelCorner: value === "chamfer" ? "chamfer" : "round" }),
+          },
+          { id: "gridfinityLabelCornerSize", label: t("prop.gridfinityLabelCornerSize"), value: gridfinityLabelCornerSize(fields), min: 0, max: gridfinityLabelMaxCornerSize(plan), step: 0.5, onChange: (value) => onUpdate({ gridfinityLabelCornerSize: value }) },
+        );
+      }
+    }
+    if (gridfinityScoopFits(fields)) {
+      // Finger scoops (#455): a switch for each wall, then the radius they share.
+      const walls = [
+        { wall: "back", label: "prop.gridfinityScoopBack" },
+        { wall: "front", label: "prop.gridfinityScoopFront" },
+        { wall: "left", label: "prop.gridfinityScoopLeft" },
+        { wall: "right", label: "prop.gridfinityScoopRight" },
+      ] as const;
+      walls.forEach(({ wall, label }) => {
+        const key = GRIDFINITY_SCOOP_WALL_KEYS[wall];
+        properties.push({ type: "toggle", id: key, label: t(label), value: shape[key] === true, onChange: (value) => onUpdate({ [key]: value }) });
+      });
+      if (walls.some(({ wall }) => shape[GRIDFINITY_SCOOP_WALL_KEYS[wall]] === true)) {
+        const max = Math.max(MIN_GRIDFINITY_SCOOP_RADIUS, gridfinityScoopMaxRadius(fields));
+        properties.push({ id: "gridfinityScoopRadius", label: t("prop.gridfinityScoopRadius"), value: gridfinityScoopRadius(fields), min: MIN_GRIDFINITY_SCOOP_RADIUS, max, step: 0.5, onChange: (value) => onUpdate({ gridfinityScoopRadius: clamp(value, MIN_GRIDFINITY_SCOOP_RADIUS, max) }) });
+      }
     }
     return properties;
   }
@@ -813,6 +1070,7 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         step: 0.1,
         onChange: (value) => onUpdate({ hingeLeafThickness: normalizeHingeLeafThickness(value, shape.height, plan.pinRadius * 2, plan.clearance) }),
       },
+      { type: "toggle", id: "hingePinless", label: t("prop.hingePinless"), value: plan.pinless, onChange: (value) => onUpdate({ hingePinless: value }) },
       {
         id: "hingeClearance",
         label: t("prop.hingeClearance"),
@@ -827,6 +1085,72 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         },
       },
       ...roundSideProperties(shape, shape.height, shape.height, onUpdate),
+    ];
+  }
+
+  if (shape.kind === "loft") {
+    // Every value as the body shows it; a change keeps the bottom where it stands (#188).
+    const m = loftMeasures(shape);
+    const change = (next: Partial<LoftMeasures>) => onUpdate(loftShapePatch(shape, next));
+    const outlines = [
+      { value: "round", label: t("loft.round") },
+      { value: "rectangle", label: t("loft.rectangle") },
+      { value: "polygon", label: t("loft.polygon") },
+    ];
+    const end = (bottom: boolean): ShapePropertyConfig[] => {
+      const outline = bottom ? m.bottomOutline : m.topOutline;
+      const endWidth = bottom ? m.bottomWidth : m.topWidth;
+      const endDepth = bottom ? m.bottomDepth : m.topDepth;
+      const name = bottom ? "Bottom" : "Top";
+      const properties: ShapePropertyConfig[] = [
+        {
+          type: "select",
+          id: `loft${name}Outline`,
+          label: t(bottom ? "prop.loftBottomOutline" : "prop.loftTopOutline"),
+          value: outline,
+          options: outlines,
+          onChange: (value) => change(bottom ? { bottomOutline: normalizeLoftOutline(value) } : { topOutline: normalizeLoftOutline(value) }),
+        },
+        { id: `loft${name}Width`, label: t(bottom ? "prop.loftBottomWidth" : "prop.loftTopWidth"), value: endWidth, min: MIN_LOFT_SIZE, max: 300, onChange: (value) => change(bottom ? { bottomWidth: value } : { topWidth: value }) },
+        { id: `loft${name}Depth`, label: t(bottom ? "prop.loftBottomDepth" : "prop.loftTopDepth"), value: endDepth, min: MIN_LOFT_SIZE, max: 300, onChange: (value) => change(bottom ? { bottomDepth: value } : { topDepth: value }) },
+      ];
+      if (outline === "rectangle") {
+        properties.push({
+          id: `loft${name}Corner`,
+          label: t(bottom ? "prop.loftBottomCorner" : "prop.loftTopCorner"),
+          value: bottom ? m.bottomCorner : m.topCorner,
+          min: 0,
+          max: Math.max(0.1, Math.min(endWidth, endDepth) / 2),
+          step: 0.1,
+          onChange: (value) => change(bottom ? { bottomCorner: value } : { topCorner: value }),
+        });
+      }
+      if (outline === "polygon") {
+        properties.push({
+          id: `loft${name}Sides`,
+          label: t(bottom ? "prop.loftBottomSides" : "prop.loftTopSides"),
+          value: bottom ? m.bottomSides : m.topSides,
+          min: MIN_LOFT_SIDES,
+          max: MAX_LOFT_SIDES,
+          step: 1,
+          onChange: (value) => change(bottom ? { bottomSides: value } : { topSides: value }),
+        });
+      }
+      return properties;
+    };
+    return [
+      ...end(true),
+      ...end(false),
+      { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 300, onChange: setHeight },
+      { id: "loftOffsetX", label: t("prop.loftOffsetX"), value: m.offsetX, min: -150, max: 150, step: 0.5, onChange: (value) => change({ offsetX: value }) },
+      { id: "loftOffsetZ", label: t("prop.loftOffsetZ"), value: m.offsetZ, min: -150, max: 150, step: 0.5, onChange: (value) => change({ offsetZ: value }) },
+      { id: "loftWall", label: t("prop.loftWall"), value: m.wall, min: 0, max: Math.max(0.1, maxLoftWall(m)), step: 0.1, onChange: (value) => change({ wall: value }) },
+      // The sections turn and tilt evenly on the way up (#205); a tilt keeps the top above the plate.
+      { id: "loftTwist", label: t("prop.loftTwist"), value: m.twist, min: -MAX_LOFT_TWIST, max: MAX_LOFT_TWIST, step: 5, onChange: (value) => change({ twist: value }) },
+      // The S-curve between the two ends (#271): a hose adapter that flares smoothly, shown as a percentage.
+      { id: "loftSmooth", label: t("prop.loftSmooth"), value: Math.round(m.smooth * 100), min: 0, max: 100, step: 5, hint: t("loft.smoothHint"), onChange: (value) => change({ smooth: Math.min(100, Math.max(0, value)) / 100 }) },
+      { id: "loftTiltX", label: t("prop.loftTiltX"), value: m.tiltX, min: -loftTiltLimit(shape, "x"), max: loftTiltLimit(shape, "x"), step: 1, onChange: (value) => change({ tiltX: value }) },
+      { id: "loftTiltZ", label: t("prop.loftTiltZ"), value: m.tiltZ, min: -loftTiltLimit(shape, "z"), max: loftTiltLimit(shape, "z"), step: 1, onChange: (value) => change({ tiltZ: value }) },
     ];
   }
 
@@ -858,10 +1182,44 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
   }
 
   if (shape.kind === "slot") {
+    // A smaller second end (#206): typed as its diameter, kept as a share of the large one, so
+    // the handles scale both ends together. The centre distance sets the long side.
+    const alongX = width >= depth;
+    const large = alongX ? depth : width;
+    const long = alongX ? width : depth;
+    const tapered = taperedSlotOutline(width, depth, shape.slotEndRatio);
+    const small = tapered ? tapered.r * 2 : large;
+    const centreDistance = long - large / 2 - small / 2;
+    const setLong = (value: number) => (alongX ? setWidth(value) : setDepth(value));
     return [
       ...roundSideProperties(shape, Math.min(width, depth), Math.min(width, depth), onUpdate),
       { id: "length", label: t("prop.length"), value: depth, min: MIN_SHAPE_SIZE, max: 160, onChange: setDepth },
       { id: "width", label: t("prop.width"), value: width, min: MIN_SHAPE_SIZE, max: 160, onChange: setWidth },
+      {
+        id: "slotSmallEnd",
+        label: t("prop.slotSmallEnd"),
+        value: small,
+        min: Math.max(0.1, large * MIN_SLOT_END_RATIO),
+        max: large,
+        step: 0.1,
+        onChange: (value) => {
+          // The large end and the centre distance stay; the long side follows the small end.
+          const ratio = normalizeSlotEndRatio(value / Math.max(0.01, large));
+          const nextLong = Math.max(large, centreDistance + large / 2 + (large * ratio) / 2);
+          onUpdate(alongX
+            ? { slotEndRatio: ratio, width: nextLong, size: resizedShapeSize(nextLong, depth) }
+            : { slotEndRatio: ratio, depth: nextLong, size: resizedShapeSize(width, nextLong) });
+        },
+      },
+      {
+        id: "slotCentreDistance",
+        label: t("prop.slotCentreDistance"),
+        value: Math.max(0, centreDistance),
+        min: Math.max(0, large / 2 - small / 2 + 0.01),
+        max: 160,
+        step: 0.1,
+        onChange: (value) => setLong(value + large / 2 + small / 2),
+      },
       { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 160, onChange: setHeight },
     ];
   }
@@ -878,13 +1236,22 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
   if (shape.kind === "ruler") {
     // Nur die Laenge ist einstellbar - Kreuzbreite und Dicke des Lineals stehen fest.
     return [
-      { id: "width", label: t("prop.length"), value: width, min: 30, max: 500, onChange: setWidth },
+      { id: "width", label: t("prop.length"), value: width, min: 30, max: RULER_MAX_LENGTH, onChange: setWidth },
     ];
   }
 
   if (shape.kind === "sphere") {
     return [
       { id: "steps", label: t("prop.steps"), value: shape.steps ?? 24, min: 6, max: MAX_HIGH_RESOLUTION_STEPS, step: 1, onChange: (steps) => onUpdate({ steps: Math.round(steps) }) },
+      { id: "length", label: t("prop.length"), value: depth, min: MIN_SHAPE_SIZE, max: 160, onChange: setDepth },
+      { id: "width", label: t("prop.width"), value: width, min: MIN_SHAPE_SIZE, max: 160, onChange: setWidth },
+      { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 160, onChange: setHeight },
+    ];
+  }
+
+  if (shape.kind === "torus") {
+    return [
+      ...torusSideProperties(shape, width, depth, onUpdate),
       { id: "length", label: t("prop.length"), value: depth, min: MIN_SHAPE_SIZE, max: 160, onChange: setDepth },
       { id: "width", label: t("prop.width"), value: width, min: MIN_SHAPE_SIZE, max: 160, onChange: setWidth },
       { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 160, onChange: setHeight },
@@ -977,9 +1344,53 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
   }
 
   if (shape.kind === "tube" || shape.kind === "ring") {
+    // The bore as a size of its own (#384), for a bushing on a shaft of a known size. It is the wall
+    // seen from the other side: width minus twice the wall, so typing it sets the wall from the width.
+    const wall = shape.bevel ?? 4;
+    const wallLimit = Math.max(0.5, Math.min(width, depth) / 2 - 0.1);
+    if (Math.abs(width - depth) < 0.01) {
+      // A round tube has one outer diameter, and outer, inner and wall follow one another whatever is typed
+      // first (see tubeDiameters.ts); the two sides Length and Width only come back for an oval one.
+      const inner = tubeInnerDiameter(width, wall);
+      return [
+        ...roundSideProperties(shape, width, depth, onUpdate),
+        {
+          id: "outerDiameter",
+          label: t("prop.outerDiameter"),
+          value: width,
+          min: MIN_SHAPE_SIZE,
+          max: 160,
+          onChange: (outer) => {
+            const next = tubeAfterOuter(outer, inner);
+            onUpdate({ ...widthPatch(next.outer), depth: next.outer, size: resizedShapeSize(next.outer, next.outer), bevel: next.wall }, { resizeAxis: "width" });
+          },
+        },
+        {
+          id: "innerDiameter",
+          label: t("prop.innerDiameter"),
+          value: inner,
+          min: 0.2,
+          max: Math.max(0.2, width - 1),
+          onChange: (typed) => {
+            const next = tubeAfterInner(typed, width, wall);
+            onUpdate({ ...widthPatch(next.outer), depth: next.outer, size: resizedShapeSize(next.outer, next.outer), bevel: next.wall }, { resizeAxis: "width" });
+          },
+        },
+        { id: "thickness", label: t("prop.thickness"), value: wall, min: 0.5, max: 20, onChange: (bevel) => onUpdate({ bevel: clamp(bevel, 0.5, wallLimit) }) },
+        { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 160, onChange: setHeight },
+      ];
+    }
     return [
       ...roundSideProperties(shape, width, depth, onUpdate),
-      { id: "thickness", label: t("prop.thickness"), value: shape.bevel ?? 4, min: 0.5, max: 20, onChange: (bevel) => onUpdate({ bevel }) },
+      { id: "thickness", label: t("prop.thickness"), value: wall, min: 0.5, max: 20, onChange: (bevel) => onUpdate({ bevel }) },
+      {
+        id: "innerDiameter",
+        label: t("prop.innerDiameter"),
+        value: Math.max(0.2, width - 2 * Math.min(wall, wallLimit)),
+        min: 0.2,
+        max: Math.max(0.2, width - 1),
+        onChange: (inner) => onUpdate({ bevel: clamp((width - inner) / 2, 0.5, wallLimit) }),
+      },
       { id: "length", label: t("prop.length"), value: depth, min: MIN_SHAPE_SIZE, max: 160, onChange: setDepth },
       { id: "width", label: t("prop.width"), value: width, min: MIN_SHAPE_SIZE, max: 160, onChange: setWidth },
       { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 160, onChange: setHeight },
@@ -1102,8 +1513,14 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
       next.pitch = normalizeThreadPitch(next.pitch, next.diameter);
       next.clearance = normalizeThreadClearance(next.clearance);
       next.boltClearance = normalizeThreadBoltClearance(next.boltClearance);
+      next.axialClearance = normalizeThreadAxialClearance(next.axialClearance, next.pitch);
+      // The own profile keeps its proportions when the pitch changes: the depth goes with it, unless it is set in the same step.
+      if (patch.pitch !== undefined && patch.depth === undefined && settings.profile === "custom") next.depth = settings.depth * (next.pitch / settings.pitch);
+      next.flankAngle = normalizeThreadFlankAngle(next.flankAngle);
+      next.depth = normalizeThreadDepth(next.depth, next.pitch, next.diameter, next.flankAngle);
       next.quality = normalizeThreadQuality(next.quality);
       next.chamfer = normalizeThreadChamfer(next.chamfer, { role: next.role, diameter: next.diameter, pitch: next.pitch, profile: next.profile });
+      next.chamferLow = normalizeThreadChamfer(next.chamferLow, { role: next.role, diameter: next.diameter, pitch: next.pitch, profile: next.profile });
       const headBase = { role: next.role, head: next.head, diameter: next.diameter, pitch: next.pitch };
       const keepHeadHeight = patch.headHeight !== undefined || !headFollowsStandard;
       next.headHeight = normalizeThreadHeadHeight(
@@ -1112,7 +1529,7 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
       );
       // Die Kopffase haengt am Kopf: wer den Kopf flacher zieht oder auf
       // Senkkopf umschaltet, darf keine Fase behalten, die es dort nicht gibt.
-      next.headChamfer = normalizeThreadHeadChamfer(next.headChamfer, { ...headBase, headHeight: next.headHeight, profile: next.profile });
+      next.headChamfer = normalizeThreadHeadChamfer(next.headChamfer, { ...headBase, headHeight: next.headHeight, chamferLow: next.chamferLow, profile: next.profile });
       const footprint = threadNaturalFootprint(next);
       const update: Partial<WorkplaneShape> = {
         threadRole: next.role,
@@ -1123,9 +1540,14 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         threadPitch: next.pitch,
         threadClearance: next.clearance,
         threadBoltClearance: next.boltClearance,
+        threadAxialClearance: next.axialClearance,
+        // Only an own profile has them; a shape that had set them keeps them while another profile is chosen.
+        threadDepth: next.profile === "custom" ? next.depth : shape.threadDepth,
+        threadFlankAngle: next.profile === "custom" ? next.flankAngle : shape.threadFlankAngle,
         threadQuality: next.quality,
         threadHeadHeight: next.headHeight,
         threadChamfer: next.chamfer,
+        threadChamferBottom: next.chamferLow,
         threadHeadChamfer: next.headChamfer,
         width: footprint.width,
         depth: footprint.depth,
@@ -1146,7 +1568,13 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         label: t("inspector.threadRole"),
         value: settings.role,
         options: THREAD_ROLE_OPTIONS.map((option) => ({ value: option.value, label: t(option.label) })),
-        onChange: (role) => applyThread({ role: normalizeThreadRole(role) }, undefined, true),
+        // A rod and a tapped hole are both a thread of any length: switching between them keeps
+        // the length. A nut and a screw have their standard measure.
+        onChange: (role) => {
+          const nextRole = normalizeThreadRole(role);
+          const freeLength = (value: ThreadRole) => value === "rod" || value === "bore";
+          applyThread({ role: nextRole }, undefined, !(freeLength(settings.role) && freeLength(nextRole)));
+        },
       },
     ];
     if (settings.role === "screw") {
@@ -1261,6 +1689,40 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         onChange: (profile) => applyThread({ profile: normalizeThreadProfile(profile) }),
       },
     );
+    if (settings.profile === "custom") {
+      const depthLimits = threadDepthLimits(settings.pitch, settings.diameter, settings.flankAngle);
+      // Depth and core diameter are one measure said two ways: core = diameter - 2 x depth.
+      properties.push(
+        {
+          id: "threadFlankAngle",
+          label: t("prop.threadFlankAngle"),
+          value: settings.flankAngle,
+          min: MIN_THREAD_FLANK_ANGLE,
+          max: MAX_THREAD_FLANK_ANGLE,
+          step: 1,
+          hint: t("thread.flankAngleHint"),
+          onChange: (flankAngle) => applyThread({ flankAngle }),
+        },
+        {
+          id: "threadDepth",
+          label: t("prop.threadDepth"),
+          value: settings.depth,
+          min: depthLimits.min,
+          max: depthLimits.max,
+          step: 0.05,
+          onChange: (depth) => applyThread({ depth }),
+        },
+        {
+          id: "threadCoreDiameter",
+          label: t("prop.threadCoreDiameter"),
+          value: settings.diameter - 2 * settings.depth,
+          min: settings.diameter - 2 * depthLimits.max,
+          max: settings.diameter - 2 * depthLimits.min,
+          step: 0.05,
+          onChange: (core) => applyThread({ depth: (settings.diameter - core) / 2 }),
+        },
+      );
+    }
     if (settings.role === "bore" || settings.role === "nut") {
       properties.push({
         id: "clearance",
@@ -1269,7 +1731,19 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         min: MIN_THREAD_CLEARANCE,
         max: MAX_THREAD_CLEARANCE,
         step: 0.05,
+        hint: t("thread.clearanceHint"),
         onChange: (clearance) => applyThread({ clearance }),
+      });
+      // The play along the axis (#256): the tooth of the part gets thinner, the diameter stays.
+      properties.push({
+        id: "axialClearance",
+        label: t("prop.axialClearance"),
+        value: settings.axialClearance,
+        min: 0,
+        max: threadAxialClearanceLimit(settings.pitch),
+        step: 0.05,
+        hint: t("thread.axialClearanceHint"),
+        onChange: (axialClearance) => applyThread({ axialClearance }),
       });
     } else {
       // Stange und Schraube: das Spiel macht den Bolzen duenner, fuer eine
@@ -1281,18 +1755,31 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         min: MIN_THREAD_BOLT_CLEARANCE,
         max: MAX_THREAD_BOLT_CLEARANCE,
         step: 0.05,
+        hint: t("thread.boltClearanceHint"),
         onChange: (boltClearance) => applyThread({ boltClearance }),
       });
     }
+    // A screw has a chamfer at its tip only. Every other thread has two ends, each with a chamfer of its own.
     properties.push({
       id: "chamfer",
-      label: t("prop.chamfer"),
+      label: settings.role === "screw" ? t("prop.chamfer") : t("prop.threadChamferTop"),
       value: settings.chamfer,
       min: chamferLimits.min,
       max: chamferLimits.max,
       step: 0.05,
       onChange: (chamfer) => applyThread({ chamfer }),
     });
+    if (settings.role !== "screw") {
+      properties.push({
+        id: "chamferBottom",
+        label: t("prop.threadChamferBottom"),
+        value: settings.chamferLow,
+        min: chamferLimits.min,
+        max: chamferLimits.max,
+        step: 0.05,
+        onChange: (chamferLow) => applyThread({ chamferLow }),
+      });
+    }
     properties.push({
       id: "quality",
       label: t("prop.quality"),
@@ -1306,23 +1793,92 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
   }
 
   if (shape.kind === "gear") {
+    const gearType = normalizeGearType(shape.gearType);
+    // A ring gear and a rack (#201) have no straight teeth; "simple" counts as involute there.
+    const modular = gearTypeIsModular(gearType);
+    const gearProfile = gearToothProfile(shape);
+    // Involute and round teeth are set by module (#201); the pressure angle is the involute's own.
+    const involute = gearProfile !== "simple";
+    const teeth = shape.teeth ?? DEFAULT_GEAR_TEETH;
+    const module = gearModuleOf({ ...shape, width, depth });
+    // A gear set by module stays round: its size is module x (teeth + 2) both ways, round teeth module x (teeth + 1.2);
+    // a ring gear adds its rim, a rack is teeth x pitch long and keeps its depth.
+    const setInvoluteSize = (nextModule: number, nextTeeth = teeth, patch: Partial<WorkplaneShape> = {}) => {
+      const next = gearSizeForModule(nextModule, { ...shape, ...patch, width, depth }, nextTeeth);
+      const profile = { ...shape, ...patch, teeth: nextTeeth };
+      onUpdate({
+        ...patch,
+        teeth: nextTeeth,
+        width: next.width,
+        depth: next.depth,
+        size: Math.max(next.width, next.depth),
+        centerHoleSize: normalizeGearCenterHoleSize(shape.centerHoleSize, next.width, next.depth, shape.toothSize, profile),
+      }, { resizeAxis: "width" });
+    };
     const setGearWidth = (value: number) => {
+      if (gearType === "rack") return setInvoluteSize(rackModule(value, teeth));
+      if (involute) return setInvoluteSize(gearModuleOf({ ...shape, width: value, depth: value }));
       const toothSize = normalizeGearToothSize(shape.toothSize, value, depth);
       const toothWidth = normalizeGearToothWidth(shape.toothWidth, value, depth, shape.teeth);
       const centerHoleSize = normalizeGearCenterHoleSize(shape.centerHoleSize, value, depth, toothSize);
       onUpdate({ width: value, size: resizedShapeSize(value, depth), toothSize, toothWidth, centerHoleSize }, { resizeAxis: "width" });
     };
     const setGearDepth = (value: number) => {
+      // A rack's depth is its bar: free, as long as the teeth and a little bar fit in.
+      if (gearType === "rack") {
+        const nextDepth = Math.max(rackMinDepth(module, gearProfile), value);
+        return onUpdate({ depth: nextDepth, size: Math.max(width, nextDepth) }, { resizeAxis: "depth" });
+      }
+      if (involute) return setInvoluteSize(gearModuleOf({ ...shape, width: value, depth: value }));
       const toothSize = normalizeGearToothSize(shape.toothSize, width, value);
       const toothWidth = normalizeGearToothWidth(shape.toothWidth, width, value, shape.teeth);
       const centerHoleSize = normalizeGearCenterHoleSize(shape.centerHoleSize, width, value, toothSize);
       onUpdate({ depth: value, size: resizedShapeSize(width, value), toothSize, toothWidth, centerHoleSize }, { resizeAxis: "depth" });
     };
-    const teeth = shape.teeth ?? DEFAULT_GEAR_TEETH;
     const toothPitch = gearToothPitch(width, depth, teeth);
     const toothSize = normalizeGearToothSize(shape.toothSize ?? DEFAULT_GEAR_TOOTH_SIZE, width, depth);
-    const centerHoleLimits = gearCenterHoleLimits(width, depth, toothSize);
+    const centerHoleLimits = gearCenterHoleLimits(width, depth, toothSize, shape);
+    const pitchDiameter = module * teeth;
     const properties: ShapePropertyConfig[] = [
+      {
+        type: "select",
+        id: "gearProfile",
+        label: t("prop.gearProfile"),
+        value: gearProfile,
+        options: [
+          { value: "involute", label: t("gear.profileInvolute") },
+          { value: "round", label: t("gear.profileRound") },
+          ...(modular ? [] : [{ value: "simple", label: t("gear.profileSimple") }]),
+        ],
+        hint: gearType === "rack"
+          ? t(gearProfile === "round" ? "gear.rackRoundHint" : "gear.rackHint", { pitchLength: plainNumber(Math.PI * module), module: plainNumber(module), offset: plainNumber(gearAddendum(gearProfile) * module) })
+          : gearType === "internal"
+            ? t(gearProfile === "round" ? "gear.internalRoundHint" : "gear.internalHint", { pitch: plainNumber(pitchDiameter), module: plainNumber(module) })
+            : gearProfile === "involute"
+              ? t("gear.involuteHint", { pitch: plainNumber(pitchDiameter), module: plainNumber(module) })
+              : gearProfile === "round"
+                ? t("gear.roundHint", { pitch: plainNumber(pitchDiameter), module: plainNumber(module) })
+                : t("gear.simpleHint"),
+        onChange: (value) => {
+          if (value === "involute" || value === "round") {
+            // Between involute and round the module stays; from simple teeth the size stays as
+            // near as a whole tenth of a module allows.
+            const nextModule = involute ? module : Math.max(0.1, Math.round(involuteGearModule(width, depth, teeth, value) * 10) / 10);
+            const next = gearSizeForModule(nextModule, { ...shape, gearProfile: value, width, depth }, teeth);
+            onUpdate({
+              gearProfile: value,
+              gearPressureAngle: normalizeGearPressureAngle(shape.gearPressureAngle),
+              gearBacklash: shape.gearBacklash ?? DEFAULT_GEAR_BACKLASH,
+              width: next.width,
+              depth: next.depth,
+              size: Math.max(next.width, next.depth),
+              centerHoleSize: normalizeGearCenterHoleSize(shape.centerHoleSize, next.width, next.depth, shape.toothSize, { teeth, gearProfile: value }),
+            });
+          } else {
+            onUpdate({ gearProfile: "simple", centerHoleSize: normalizeGearCenterHoleSize(shape.centerHoleSize, width, depth, toothSize) });
+          }
+        },
+      },
       {
         id: "teeth",
       label: t("prop.teeth"),
@@ -1332,12 +1888,56 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         step: 1,
         onChange: (value) => {
           const nextTeeth = Math.round(value);
+          if (involute) return setInvoluteSize(module, nextTeeth);
           onUpdate({
             teeth: nextTeeth,
             toothWidth: normalizeGearToothWidth(shape.toothWidth, width, depth, nextTeeth),
           });
         },
       },
+    ];
+    if (involute) {
+      properties.push(
+        {
+          id: "gearModule",
+          label: t("prop.gearModule"),
+          value: module,
+          min: 0.3,
+          max: 10,
+          step: 0.05,
+          onChange: (nextModule) => setInvoluteSize(nextModule),
+        },
+        ...(gearProfile === "involute" ? [{
+          id: "gearPressureAngle",
+          label: t("prop.gearPressureAngle"),
+          value: normalizeGearPressureAngle(shape.gearPressureAngle),
+          min: MIN_GEAR_PRESSURE_ANGLE,
+          max: MAX_GEAR_PRESSURE_ANGLE,
+          step: 0.5,
+          onChange: (gearPressureAngle: number) => onUpdate({ gearPressureAngle }),
+        }] : []),
+        {
+          id: "gearBacklash",
+          label: t("prop.gearBacklash"),
+          value: normalizeGearBacklash(shape.gearBacklash, module),
+          min: 0,
+          max: Math.min(MAX_GEAR_BACKLASH, module * 0.5),
+          step: 0.05,
+          onChange: (gearBacklash) => onUpdate({ gearBacklash }),
+        },
+      );
+      // The ring gear's rim grows its outside; the module stays.
+      if (gearType === "internal") properties.push({
+        id: "gearRim",
+        label: t("prop.gearRim"),
+        value: normalizeGearRim(shape.gearRim),
+        min: MIN_GEAR_RIM,
+        max: MAX_GEAR_RIM,
+        step: 0.1,
+        onChange: (gearRim) => setInvoluteSize(module, teeth, { gearRim }),
+      });
+    }
+    if (!involute) properties.push(
       {
         id: "toothSize",
       label: t("prop.toothSize"),
@@ -1359,8 +1959,8 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         step: 0.1,
         onChange: (toothWidth) => onUpdate({ toothWidth }),
       },
-    ];
-    if (normalizeGearType(shape.gearType) === "helical") {
+    );
+    if (gearTypeHasHelix(shape.gearType)) {
       properties.push({
         id: "helixAngle",
       label: t("prop.helixAngle"),
@@ -1380,16 +1980,17 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
         onChange: (helixQuality) => onUpdate({ helixQuality: Math.round(helixQuality) }),
       });
     }
-    properties.push(
-      {
-        id: "centerHole",
+    // A ring gear is a bore itself, a rack has none.
+    if (!modular) properties.push({
+      id: "centerHole",
       label: t("prop.centerHole"),
-        value: normalizeGearCenterHoleSize(shape.centerHoleSize, width, depth, toothSize),
-        min: centerHoleLimits.min,
-        max: centerHoleLimits.max,
-        step: 0.1,
-        onChange: (centerHoleSize) => onUpdate({ centerHoleSize }),
-      },
+      value: normalizeGearCenterHoleSize(shape.centerHoleSize, width, depth, toothSize, shape),
+      min: centerHoleLimits.min,
+      max: centerHoleLimits.max,
+      step: 0.1,
+      onChange: (centerHoleSize) => onUpdate({ centerHoleSize }),
+    });
+    properties.push(
       { id: "length", label: t("prop.length"), value: depth, min: MIN_SHAPE_SIZE, max: 160, onChange: setGearDepth },
       { id: "width", label: t("prop.width"), value: width, min: MIN_SHAPE_SIZE, max: 160, onChange: setGearWidth },
       { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 160, onChange: setHeight },
@@ -1411,10 +2012,37 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
           onUpdate({ text: nextText, width: nextWidth, size: nextWidth });
         },
       },
-      { type: "select", id: "font", label: t("prop.font"), value: shape.font ?? "Multilanguage", options: TEXT_FONT_OPTIONS.map((value) => ({ value, label: value })), onChange: (font) => onUpdate({ font }) },
-      { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 40, onChange: setHeight },
-      { id: "bevel", label: t("prop.bevel"), value: shape.bevel ?? 0, min: 0, max: 8, onChange: (bevel) => onUpdate({ bevel }) },
-      { id: "segments", label: t("prop.segments"), value: shape.segments ?? 0, min: 0, max: 24, step: 1, onChange: (segments) => onUpdate({ segments: Math.round(segments) }) },
+      textFontProperty(shape, onUpdate),
+      // The letter size (#215): how big the letters are seen from above, as on a name tag; Height is the thickness.
+      { id: "letterSize", label: t("nameTag.letterSize"), value: textLetterSize(shape), min: MIN_LETTER_SIZE, max: 60, step: 0.5, hint: t("nameTag.letterSizeHint"), onChange: (size) => onUpdate(textLetterSizePatch(shape, size)) },
+      { id: "height", label: t("prop.height"), value: shape.height, min: MIN_SHAPE_SIZE, max: 40, hint: t("prop.textHeightHint"), onChange: setHeight },
+      ...textFillProperties(shape, onUpdate),
+      // The top edge of the letters (#499), as on a name tag; a rounded or chamfered edge takes the place of the bevel.
+      ...textEdgeProperties(shape, onUpdate),
+      // A fill mode or the silhouette draws the letters flat; bevel and segments belong to the filled letters.
+      ...(textHasFill(shape) || shape.textEdge ? [] : [
+        { id: "bevel", label: t("prop.bevel"), value: shape.bevel ?? 0, min: 0, max: 8, onChange: (bevel: number) => onUpdate({ bevel }) },
+        { id: "segments", label: t("prop.segments"), value: shape.segments ?? 0, min: 0, max: 24, step: 1, onChange: (segments: number) => onUpdate({ segments: Math.round(segments) }) },
+      ] satisfies ShapePropertyConfig[]),
+      // The space between the letters (#594), in per cent of the letter size; the letters keep their size and the box follows.
+      {
+        id: "textSpacing",
+        label: t("prop.textSpacing"),
+        value: shape.textSpacing ?? 0,
+        min: MIN_TEXT_SPACING,
+        max: MAX_TEXT_SPACING,
+        step: 1,
+        hint: t("prop.textSpacingHint"),
+        onChange: (spacing: number) => onUpdate(textSpacingPatch(shape, spacing)),
+      },
+      // Straight text (#382): the letters keep their proportions in the box, or are stretched to fill it.
+      ...(isCurved ? [] : [{
+        type: "toggle",
+        id: "textStretch",
+        label: t("prop.textStretch"),
+        value: Boolean(shape.textStretch),
+        onChange: (textStretch: boolean) => onUpdate({ textStretch: textStretch || undefined }),
+      } satisfies ShapePropertyConfig]),
       {
         type: "toggle",
         id: "textCurved",
@@ -1434,15 +2062,6 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
           max: 500,
           step: 1,
           onChange: (textRadius) => onUpdate({ textRadius }),
-        },
-        {
-          id: "textSize",
-          label: t("prop.textSize"),
-          value: shape.textSize ?? 10,
-          min: 0.5,
-          max: 200,
-          step: 0.5,
-          onChange: (textSize) => onUpdate({ textSize }),
         },
         {
           type: "toggle",
@@ -1470,9 +2089,189 @@ function getShapePropertiesWithAppLimits(shape: WorkplaneShape, onUpdate: ShapeI
   ];
 }
 
+/**
+ * How a text is filled (#215), as similar tools list it: one list - filled, outline, outer line,
+ * inner line - and, for a line, its width and corners right under it. The silhouette and "Wider"
+ * (the filled letters grown by the line width, its corners beside it) are rarer and sit under
+ * "More" (TEXT_FILL_MORE_IDS). The box follows the fill (textFillPatch), the letters stay as
+ * they are.
+ */
+const TEXT_FILL_MORE_IDS = new Set(["textWiderCorners", "textSilhouette", "textWider"]);
+const TEXT_FILL_IN_VIEW_IDS = new Set(["textFill", "textLineWidth", "textCorners"]);
+
+/** The letters' top edge, round or chamfered, and how large (#499): the setting the name tag has for its top layer. */
+function textEdgeProperties(shape: WorkplaneShape, onUpdate: ShapeInspectorUpdate): ShapePropertyConfig[] {
+  const edge = normalizeTextEdge(shape.textEdge);
+  return [
+    {
+      type: "select",
+      id: "textEdge",
+      label: t("nameTag.letterEdge"),
+      value: edge?.kind ?? "none",
+      options: (["none", "round", "chamfer"] as const).map((value) => ({ value, label: t(`nameTag.edge.${value}`) })),
+      onChange: (value) => onUpdate({ textEdge: value === "round" || value === "chamfer" ? { kind: value, size: edge?.size ?? Math.min(0.4, shape.height) } : undefined }),
+    },
+    ...(edge ? [{
+      id: "textEdgeSize",
+      label: t("nameTag.letterEdgeSize"),
+      value: edge.size,
+      min: MIN_TEXT_EDGE,
+      max: Math.max(MIN_TEXT_EDGE, Math.min(MAX_TEXT_EDGE, shape.height)),
+      step: 0.05,
+      onChange: (size: number) => onUpdate({ textEdge: { kind: edge.kind, size } }),
+    } satisfies ShapePropertyConfig] : []),
+  ];
+}
+
+function textFillProperties(shape: WorkplaneShape, onUpdate: ShapeInspectorUpdate): ShapePropertyConfig[] {
+  const stroke = normalizeSketchStroke(shape.textStroke);
+  const setStroke = (textStroke: SketchStroke | undefined) => onUpdate({ textStroke });
+  const wider = stroke?.align === "grow";
+  const fill: ShapePropertyConfig = {
+    type: "select",
+    id: "textFill",
+    label: t("prop.textFill"),
+    value: textFillChoice(stroke),
+    options: TEXT_FILL_CHOICES.map(({ choice }) => ({ value: choice, label: t(`prop.textFill.${choice}`) })),
+    hint: wider ? t("prop.sketchFill.growHint") : (stroke || shape.textSilhouette) && (shape.bevel ?? 0) > 0 ? t("prop.textFillHint") : undefined,
+    onChange: (value) => setStroke(textStrokeForChoice(value as TextFillChoice, stroke)),
+  };
+  const lineWidth: ShapePropertyConfig[] = stroke ? [{
+    id: "textLineWidth",
+    label: t(wider ? "textLayers.grow" : "prop.sketchLineWidth"),
+    value: stroke.width,
+    min: MIN_SKETCH_STROKE_WIDTH,
+    max: 50,
+    step: 0.1,
+    onChange: (width) => setStroke({ ...stroke, width: Math.min(MAX_SKETCH_STROKE_WIDTH, Math.max(MIN_SKETCH_STROKE_WIDTH, width)) }),
+  }] : [];
+  const corners: ShapePropertyConfig[] = stroke ? [{
+    type: "select",
+    // A line's corners stand under the list; "Wider"'s go with its switch under "More".
+    id: textLineSettingsInView(stroke) ? "textCorners" : "textWiderCorners",
+    label: t("sketch.strokeJoin"),
+    value: stroke.join,
+    options: SKETCH_STROKE_JOINS.map((join) => ({ value: join, label: t(`sketch.strokeJoin.${join}`) })),
+    onChange: (join) => setStroke({ ...stroke, join: join as SketchStrokeJoin }),
+  }] : [];
+  return [
+    fill,
+    ...lineWidth,
+    ...(wider ? [] : corners),
+    {
+      type: "toggle",
+      id: "textSilhouette",
+      label: t("prop.sketchSilhouette"),
+      value: Boolean(shape.textSilhouette),
+      onChange: (value) => onUpdate({ textSilhouette: value || undefined }),
+    },
+    {
+      type: "toggle",
+      id: "textWider",
+      label: t("prop.textWider"),
+      value: wider,
+      onChange: (value) => setStroke(textStrokeWider(value, stroke)),
+    },
+    ...(wider ? corners : []),
+  ];
+}
+
+/**
+ * How an extruded sketch body is filled, without opening the sketch (#197, as the usual SVG
+ * fill modes): the area, a stroke outside, inside or centred on its lines with a width and
+ * corners, and the silhouette that leaves its holes out. The editor builds the body again.
+ */
+function sketchFillProperties(profile: SketchProfile, onUpdate: ShapeInspectorUpdate): ShapePropertyConfig[] {
+  const stroke = normalizeSketchStroke(profile.stroke);
+  const update = (patch: Partial<SketchProfile>) => {
+    const next: SketchProfile = { ...profile, ...patch };
+    if (!next.stroke) delete next.stroke;
+    if (!next.silhouette) delete next.silhouette;
+    onUpdate({ sketchProfile: next });
+  };
+  const fill: ShapePropertyConfig = {
+    type: "select",
+    id: "sketchFill",
+    label: t("prop.sketchFill"),
+    value: stroke ? stroke.align : "area",
+    options: [
+      { value: "area", label: t("prop.sketchFill.area") },
+      { value: "outside", label: t("prop.sketchFill.outside") },
+      { value: "inside", label: t("prop.sketchFill.inside") },
+      { value: "center", label: t("prop.sketchFill.center") },
+      { value: "grow", label: t("prop.sketchFill.grow") },
+      { value: "shrink", label: t("prop.sketchFill.shrink") },
+    ],
+    hint: stroke?.align === "grow" ? t("prop.sketchFill.growHint") : stroke?.align === "shrink" ? t("prop.sketchFill.shrinkHint") : undefined,
+    onChange: (value) => update({
+      stroke: value === "area" ? undefined : { ...(stroke ?? DEFAULT_SKETCH_STROKE), align: value as SketchStrokeAlign },
+    }),
+  };
+  const silhouette: ShapePropertyConfig = {
+    type: "toggle",
+    id: "sketchSilhouette",
+    label: t("prop.sketchSilhouette"),
+    value: Boolean(profile.silhouette),
+    onChange: (value) => update({ silhouette: value || undefined }),
+  };
+  if (!stroke) return [fill, silhouette];
+  return [
+    fill,
+    {
+      id: "sketchLineWidth",
+      label: t("prop.sketchLineWidth"),
+      value: stroke.width,
+      min: MIN_SKETCH_STROKE_WIDTH,
+      max: 50,
+      step: 0.1,
+      onChange: (width) => update({ stroke: { ...stroke, width: Math.min(MAX_SKETCH_STROKE_WIDTH, Math.max(MIN_SKETCH_STROKE_WIDTH, width)) } }),
+    },
+    {
+      type: "select",
+      id: "sketchCorners",
+      label: t("sketch.strokeJoin"),
+      value: stroke.join,
+      options: SKETCH_STROKE_JOINS.map((join) => ({ value: join, label: t(`sketch.strokeJoin.${join}`) })),
+      onChange: (join) => update({ stroke: { ...stroke, join: join as SketchStrokeJoin } }),
+    },
+    silhouette,
+  ];
+}
+
+/**
+ * The text's font: the built-in ones, then the fonts of one's own this browser keeps or the open
+ * design brought along, and "Your own fonts …" to add one. A font the design names but nobody
+ * has here shows as missing; its text is drawn in Multilanguage meanwhile.
+ */
+function textFontProperty(shape: WorkplaneShape, onUpdate: ShapeInspectorUpdate): ShapePropertyConfig {
+  const current = shape.font ?? "Multilanguage";
+  const builtIn = t("font.builtInGroup");
+  const own = t("font.customGroup");
+  const options: SelectPropertyOption[] = [
+    ...TEXT_FONT_OPTIONS.map((value) => ({ value, label: value, group: builtIn })),
+    ...customFontList().map((font) => ({ value: font.id, label: font.name, group: own })),
+  ];
+  if (!options.some((option) => option.value === current)) options.push({ value: current, label: textFontLabel(current) ?? t("font.missing"), group: own });
+  options.push({ value: FONT_MANAGER_OPTION, label: t("font.manage"), group: own });
+  return {
+    type: "select",
+    id: "font",
+    label: t("prop.font"),
+    value: current,
+    options,
+    onChange: (font) => {
+      if (font === FONT_MANAGER_OPTION) requestFontManager();
+      else onUpdate({ font });
+    },
+  };
+}
+
 function getShapeProperties(shape: WorkplaneShape, onUpdate: ShapeInspectorUpdate, workspace: WorkplaneWorkspaceSettings): ShapePropertyConfig[] {
   const customLimit = workspace.shapeCustomizations[shape.kind]?.maxDimension;
-  const properties = getShapePropertiesWithAppLimits(shape, onUpdate, customLimit ?? 260);
+  // A body turned by right angles names its measures by the way they run now (#230).
+  const oriented = orientedMeasures(shape);
+  const own = getShapePropertiesWithAppLimits(shape, onUpdate, customLimit ?? 260);
+  const properties = withOrientedMeasures(own, oriented, { width: t("prop.width"), height: t("prop.height"), length: t("prop.length") });
   if (customLimit === undefined) return properties;
   return properties.map((property) => {
     if (property.type === "text" || property.type === "select") return property;
@@ -1482,20 +2281,32 @@ function getShapeProperties(shape: WorkplaneShape, onUpdate: ShapeInspectorUpdat
   });
 }
 
+/**
+ * The snap step in mm (0 when the grid is off). A length slider dragged with the mouse snaps to it, so a
+ * height comes out in whole millimetres instead of 0.81 steps of one pixel; typing and the arrow keys stay exact.
+ */
+const SliderSnapContext = createContext(0);
+
 export function ShapeInspector({
   shape,
   snap,
   snapOpen,
   workspace,
-  onUpdate,
+  onUpdate: onUpdateShape,
   onSnapChange,
   onSnapOpenChange,
+  onUnitsChange,
   onObjectSnapChange,
   onEditSketch,
   onOpenGroup,
   canSeparateParts = false,
   onSeparateParts,
   onWrapAroundCylinder,
+  onLayerText,
+  onTextTags,
+  textLayerStack: nameTagStack,
+  iconTag,
+  qrCode,
   onInteractionActiveChange,
   onSnapGridAwayChange,
   proportionLock = false,
@@ -1510,6 +2321,7 @@ export function ShapeInspector({
   onUpdate: ShapeInspectorUpdate;
   onSnapChange: Dispatch<SetStateAction<GridSize>>;
   onSnapOpenChange: Dispatch<SetStateAction<boolean>>;
+  onUnitsChange?: (units: string) => void;
   onObjectSnapChange?: (enabled: boolean) => void;
   onEditSketch?: () => void;
   /** Opens a group so its parts can be changed one by one. */
@@ -1518,6 +2330,16 @@ export function ShapeInspector({
   onSeparateParts?: () => void;
   /** Wraps this body around a cylinder of the given diameter (#106). */
   onWrapAroundCylinder?: (diameter: number, inward: boolean) => void;
+  /** Splits a text into layers, or builds a layered text again with new words, font or layers (#215). */
+  onLayerText?: (patch: TextLayerPatch) => void;
+  /** One tag like this text or stack per name, laid out in rows (#215). */
+  onTextTags?: (names: string[], gap: number) => void;
+  /** The selected name tag's words, font and layers, read from its layers as they stand (#215). */
+  textLayerStack?: NameTagStack | null;
+  /** The icon tag card's wiring, for a sketch body or an icon tag; null for anything else. */
+  iconTag?: IconTagControls | null;
+  /** The QR code card's wiring (#553), for a QR code; null for anything else. */
+  qrCode?: QrCodeControls | null;
   onInteractionActiveChange?: (active: boolean) => void;
   /** The snap control lives in the expanded panel; collapsed, the workplane shows its own. */
   /** Called with true while the inspector does not carry the snap grid control (collapsed, or floating), so the workplane shows it. */
@@ -1532,10 +2354,23 @@ export function ShapeInspector({
 }) {
   useLanguage();
   const solidColor = shape.color;
-  // Picking one colour for a group means one colour for all of it, as in Tinkercad.
+  // Picking one colour for a group means one colour for all of it, as in similar tools.
   const singleColorPatch: Partial<WorkplaneShape> = canToggleGroupColors(shape) ? { multicolor: false } : {};
   const locked = Boolean(shape.locked);
+  // A calculation typed into a field (#180) is noted just before the field's change and rides
+  // along in that one change, so undo takes value and formula back together. A note nobody
+  // picks up is dropped again right after.
+  const pendingFormulaRef = useRef<{ id: string; text: string | null } | null>(null);
+  const noteFormula = (id: string, text: string | null | undefined) => {
+    pendingFormulaRef.current = text === undefined ? null : { id, text };
+  };
+  const onUpdate: ShapeInspectorUpdate = (patch, options) => {
+    const pending = pendingFormulaRef.current;
+    pendingFormulaRef.current = null;
+    onUpdateShape(pending ? { ...patch, formulas: withFieldFormula(shape.formulas, pending.id, pending.text) } : patch, options);
+  };
   const properties = getShapeProperties(shape, onUpdate, workspace);
+  const tiltedMeasures = orientedMeasures(shape).kind === "tilted";
   // What each value would be on a shape of this kind made new, with the saved defaults: the
   // small arrow next to a changed value takes it back there.
   const propertyDefaults = useMemo(() => shapePropertyDefaults(shape.kind, workspace), [shape.kind, workspace]);
@@ -1550,18 +2385,23 @@ export function ShapeInspector({
    * die MCP-Bruecke, damit nicht eine Stelle anbietet, was die andere wegwirft.
    */
   const shapeIgnoresTaper = !shapeSupportsTaper(shape.kind);
+  // A name tag only gets distorted by taper, twist and lean: its cards stay away (#225). A plain text keeps them (#238).
+  const showTaperCards = !shapeIgnoresTaper && !shape.layeredText;
   const threadRoleProperty = isThread ? findSelectProperty(properties, "threadRole") : null;
   const threadHeadProperty = isThread ? findSelectProperty(properties, "threadHead") : null;
   const primaryProperties = shape.kind === "gear"
     ? properties.filter((property) => ["centerHole", "length", "width", "height"].includes(property.id))
     : isThread
       ? properties.filter((property) => ["threadSize", "diameter", "threadLength", "headHeight", "headChamfer"].includes(property.id))
-      : properties;
+      : properties.filter((property) => shape.kind !== "text" || !TEXT_FILL_MORE_IDS.has(property.id));
+  // A text's fill (#215): the list and the line width in view, the rest under "More" right below them.
+  const textFillMore = shape.kind === "text" ? properties.filter((property) => TEXT_FILL_MORE_IDS.has(property.id)) : [];
+  const textFillEnd = primaryProperties.reduce((end, property, index) => (TEXT_FILL_IN_VIEW_IDS.has(property.id) ? index + 1 : end), 0);
   const threadProperties = isThread
-    ? properties.filter((property) => ["pitch", "threadsPerInch", "threadHand", "threadProfile", "clearance", "boltClearance", "chamfer", "quality"].includes(property.id))
+    ? properties.filter((property) => ["pitch", "threadsPerInch", "threadHand", "threadProfile", "threadFlankAngle", "threadDepth", "threadCoreDiameter", "clearance", "axialClearance", "boltClearance", "chamfer", "chamferBottom", "quality"].includes(property.id))
     : [];
   const gearTeethProperties = shape.kind === "gear"
-    ? properties.filter((property) => ["teeth", "toothSize", "toothWidth"].includes(property.id))
+    ? properties.filter((property) => ["gearProfile", "teeth", "gearModule", "gearPressureAngle", "gearBacklash", "gearRim", "toothSize", "toothWidth"].includes(property.id))
     : [];
   const gearHelixProperties = shape.kind === "gear"
     ? properties.filter((property) => ["helixAngle", "quality"].includes(property.id))
@@ -1644,11 +2484,13 @@ export function ShapeInspector({
    */
   const reachX = workspace.width * 1.5;
   const reachY = workspace.depth * 1.5;
+  // Up, the slider reaches as far as the plate does and the printer is high; any number can be typed (#425).
+  const reachZ = positionReach(workspace, printerPresetById(workspace.printer)?.height);
   const positionProperties: ShapePropertyConfig[] = [
     { id: "positionX", label: t("prop.positionX"), value: shape.x, min: -reachX, max: reachX, step: 0.5, onChange: (x) => onUpdate({ x }) },
     // Y counts towards the back, right-handed (#182); inside, z runs towards the viewer.
     { id: "positionY", label: t("prop.positionY"), value: displayY(shape.z), min: -reachY, max: reachY, step: 0.5, onChange: (y) => onUpdate({ z: insideZ(y) }) },
-    { id: "positionZ", label: t("prop.positionZ"), value: shape.elevation ?? 0, min: -180, max: 220, step: 0.5, onChange: (elevation) => onUpdate({ elevation }) },
+    { id: "positionZ", label: t("prop.positionZ"), value: shape.elevation ?? 0, min: -Math.max(180, reachZ), max: reachZ, step: 0.5, onChange: (elevation) => onUpdate({ elevation }) },
   ];
   // The body's turn about X, Y and Z, as it is drawn. A new angle turns it
   // about its centre, or about its own pivot if it has one.
@@ -1682,7 +2524,7 @@ export function ShapeInspector({
     ? [
       { id: "pivotX", label: t("prop.pivotX"), value: pivot.x, min: -reachX, max: reachX, step: 0.5, onChange: (x) => movePivot({ x }) },
       { id: "pivotY", label: t("prop.pivotY"), value: displayY(pivot.z), min: -reachY, max: reachY, step: 0.5, onChange: (y) => movePivot({ z: insideZ(y) }) },
-      { id: "pivotZ", label: t("prop.pivotZ"), value: pivot.y, min: -180, max: 220, step: 0.5, onChange: (y) => movePivot({ y }) },
+      { id: "pivotZ", label: t("prop.pivotZ"), value: pivot.y, min: -Math.max(180, reachZ), max: reachZ, step: 0.5, onChange: (y) => movePivot({ y }) },
     ]
     : [];
   const isSketchRevolve = shape.sketchOperation === "revolve" || Boolean(shape.sketchRevolve);
@@ -1690,6 +2532,7 @@ export function ShapeInspector({
   const movable = useMovablePanel<HTMLElement>("layerling.editor.inspectorPosition", INSPECTOR_PANEL);
   const inspectorRef = movable.panelRef;
   const [propertiesOpen, setPropertiesOpen] = useState(true);
+  const [textFillMoreOpen, setTextFillMoreOpen] = useState(false);
   const [positionOpen, setPositionOpen] = useState(false);
   const [rotationOpen, setRotationOpen] = useState(false);
   const [taperOpen, setTaperOpen] = useState(false);
@@ -1699,6 +2542,7 @@ export function ShapeInspector({
   const [gearHelixOpen, setGearHelixOpen] = useState(true);
   const [colorOpen, setColorOpen] = useState(false);
   const { colors: recentColors, remember: rememberColor } = useRecentColors(SOLID_COLORS);
+  const { colors: keptColors, toggle: toggleKeptColor } = useKeptColors();
   const [minimized, setMinimized] = useState(false);
   // Renaming here works like the pencil in the object list.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
@@ -1726,6 +2570,7 @@ export function ShapeInspector({
   }, [editingName]);
 
   return (
+    <SliderSnapContext.Provider value={snapGridStep(snap)}>
     <aside
       ref={inspectorRef}
       className={`shape-inspector ${isSketchRevolve ? "sketch-revolve-inspector" : ""} ${shape.kind === "gear" ? "gear-inspector" : ""} ${minimized ? "minimized" : ""} ${movable.moved ? "floating" : ""} ${movable.dragging ? "moving" : ""}`}
@@ -1773,10 +2618,10 @@ export function ShapeInspector({
         </div>
         <div className="inspector-header-actions">
           <GuideHelpLink chapter={guideChapterForShape(shape)} section={guideSectionForShape(shape)} className="inspector-help-link" />
-          <button className={locked ? "inspector-header-icon active" : "inspector-header-icon"} aria-label={locked ? t("outliner.unlock") : t("outliner.lock")} onClick={() => onUpdate({ locked: !locked })}>
+          <button className={locked ? "inspector-header-icon active" : "inspector-header-icon"} aria-label={locked ? t("outliner.unlock") : t("outliner.lock")} aria-keyshortcuts="Control+L" title={t("camera.shortcut", { label: locked ? t("outliner.unlock") : t("outliner.lock"), keys: "Ctrl+L" })} onClick={() => onUpdate({ locked: !locked })}>
             {locked ? <Lock size={16} /> : <Unlock size={16} />}
           </button>
-          <button className={shape.hidden ? "inspector-header-icon active" : "inspector-header-icon"} aria-label={shape.hidden ? t("outliner.show") : t("outliner.hide")} onClick={() => onUpdate({ hidden: !shape.hidden })}>
+          <button className={shape.hidden ? "inspector-header-icon active" : "inspector-header-icon"} aria-label={shape.hidden ? t("outliner.show") : t("outliner.hide")} aria-keyshortcuts="Control+H" title={t("camera.shortcut", { label: shape.hidden ? t("outliner.show") : t("outliner.hide"), keys: "Ctrl+H" })} onClick={() => onUpdate({ hidden: !shape.hidden })}>
             {shape.hidden ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>
         </div>
@@ -1784,8 +2629,28 @@ export function ShapeInspector({
 
       {!minimized ? (
         <>
+      {/* A name tag (#215): its card first and open; for a plain text the way there first. */}
+      {nameTagStack && onLayerText && onTextTags ? (
+        <NameTagCard
+          key={`name-tag-${shape.id}`}
+          shapeId={shape.id}
+          stack={nameTagStack}
+          workspace={workspace}
+          disabled={locked}
+          onLayerText={onLayerText}
+          onTextTags={onTextTags}
+          onInteractionActiveChange={onInteractionActiveChange}
+        />
+      ) : null}
+      {shape.kind === "text" && onLayerText ? <MakeLayersButton disabled={locked} onLayerText={onLayerText} /> : null}
+      {qrCode ? <QrCodeCard key={`qr-code-${shape.id}`} shapeId={shape.id} controls={qrCode} disabled={locked} /> : null}
+      {iconTag?.isTag ? (
+        <IconTagCard key={`icon-tag-${shape.id}`} shapeId={shape.id} controls={iconTag} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+      ) : iconTag ? (
+        <MakeIconLayersButton disabled={locked} onLayer={iconTag.onLayer} />
+      ) : null}
       {shape.groupOperation === "bundle" ? (
-        <p className="inspector-bundle-note">{t("inspector.bundleNote")}</p>
+        <p className="inspector-bundle-note">{t(nameTagStack || iconTag?.isTag ? "nameTag.bundleNote" : "inspector.bundleNote")}</p>
       ) : !isNonSolidShapeKind(shape.kind) ? (
       <div className="shape-state-card" role="group" aria-label={t("inspector.shapeMode")}>
         <button
@@ -1800,7 +2665,7 @@ export function ShapeInspector({
           aria-expanded={colorOpen}
         >
           <span className="large-solid-swatch" style={{ "--swatch": solidColor } as CSSProperties} />
-          <span>{t("inspector.solid")}</span>
+          <span>{t("inspector.solid")} <span className="key-hint">(S)</span></span>
         </button>
         <button
           className={shape.hole ? "active hole-choice" : "hole-choice"}
@@ -1812,18 +2677,18 @@ export function ShapeInspector({
           aria-pressed={shape.hole}
         >
           <span className="large-hole-swatch" />
-          <span>{t("inspector.hole")}</span>
+          <span>{t("inspector.hole")} <span className="key-hint">(H)</span></span>
         </button>
         {/* Stays in place for a hole, only greyed out, so the card does not jump. */}
         <ToggleProperty
-          label={t("inspector.transparent")}
+          label={`${t("inspector.transparent")} (T)`}
           value={Boolean(shape.transparent) && !shape.hole}
           disabled={locked || Boolean(shape.hole)}
           onChange={(transparent) => onUpdate({ transparent: transparent || undefined })}
         />
         {canToggleGroupColors(shape) ? (
           <ToggleProperty
-            label={t("inspector.multicolor")}
+            label={`${t("inspector.multicolor")} (Shift+M)`}
             value={groupShowsPartColors(shape)}
             disabled={locked}
             onChange={(multicolor) => onUpdate({ multicolor })}
@@ -1833,7 +2698,7 @@ export function ShapeInspector({
       ) : null}
 
       {colorOpen ? (
-        <div className="color-card" aria-label={t("inspector.shapeColor")}>
+        <div className="color-card" aria-label={t("inspector.shapeColor")} data-help-section-all="colorCard">
           <div className="color-card-header">
             <span>{t("inspector.color")}</span>
             <span className="color-value">{solidColor.toUpperCase()}</span>
@@ -1867,29 +2732,20 @@ export function ShapeInspector({
               <span>{t("inspector.custom")}</span>
             </label>
           </div>
-          {recentColors.length > 0 ? (
-            <div className="color-recent">
-              <span className="color-recent-label">{t("inspector.recentColors")}</span>
-              <div className="color-grid">
-                {recentColors.map((color) => (
-                  <button
-                    key={color}
-                    className={solidColor.toLowerCase() === color && !shape.hole ? "selected" : ""}
-                    type="button"
-                    style={{ "--shape-swatch": color } as CSSProperties}
-                    title={color.toUpperCase()}
-                    aria-label={t("aria.setColor", { color })}
-                    disabled={locked}
-                    onClick={() => {
-                      onUpdate({ color, hole: false, ...singleColorPatch });
-                      rememberColor(color);
-                      setColorOpen(false);
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : null}
+          <ColorKeepRows
+            recent={recentColors}
+            kept={keptColors}
+            current={shape.hole ? null : solidColor}
+            palette={SOLID_COLORS}
+            disabled={locked}
+            isSelected={(color) => solidColor.toLowerCase() === color && !shape.hole}
+            onPick={(color) => {
+              onUpdate({ color, hole: false, ...singleColorPatch });
+              if (!keptColors.includes(color)) rememberColor(color);
+              setColorOpen(false);
+            }}
+            onToggleKeep={toggleKeptColor}
+          />
         </div>
       ) : null}
 
@@ -1901,7 +2757,7 @@ export function ShapeInspector({
 
       {onOpenGroup ? (
         <button className="inspector-action-button" type="button" disabled={locked} onClick={onOpenGroup}>
-          {t(shape.groupOperation === "bundle" ? "group.editBundle" : "group.edit")}
+          {t(shape.groupOperation === "bundle" ? "group.editBundle" : "group.edit")} (E)
         </button>
       ) : null}
 
@@ -1923,6 +2779,25 @@ export function ShapeInspector({
         />
       ) : null}
 
+      {onTextTags && shape.kind === "text" ? (
+        <NameListCard key={`names-${shape.id}`} shapeId={shape.id} disabled={locked} onTextTags={onTextTags} onInteractionActiveChange={onInteractionActiveChange} />
+      ) : null}
+
+      {cylinderToEllipsePatch(shape) ? (
+        <button
+          className="inspector-action-button"
+          type="button"
+          disabled={locked}
+          title={t("inspector.makeEllipseHint")}
+          onClick={() => {
+            const patch = cylinderToEllipsePatch(shape);
+            if (patch) onUpdate(patch);
+          }}
+        >
+          <span>{t("inspector.makeEllipse")}</span>
+        </button>
+      ) : null}
+
       <div className={`property-card ${propertiesOpen ? "" : "collapsed"}`}>
         <button
           className="property-card-header"
@@ -1940,7 +2815,25 @@ export function ShapeInspector({
               <GearTypeSelector
                 value={gearType}
                 disabled={locked}
-                onChange={(gearType) => onUpdate({ gearType })}
+                onChange={(nextType) => {
+                  // The module stays across the types (#201): a ring gear adds its rim round the same
+                  // teeth, a rack lays them out straight with a 3 mm bar, a gear is module x (teeth + 2) again.
+                  const profile = gearToothProfile({ gearType: nextType, gearProfile: shape.gearProfile });
+                  if (!gearUsesModule(profile)) return onUpdate({ gearType: nextType });
+                  const module = gearModuleOf(shape);
+                  const rim = normalizeGearRim(shape.gearRim ?? DEFAULT_GEAR_RIM);
+                  const next = gearSizeForModule(module, { ...shape, gearType: nextType, gearProfile: profile, gearRim: rim, depth: nextType === "rack" ? rackToothHeight(module, profile) + DEFAULT_GEAR_RIM : shape.depth }, shape.teeth);
+                  onUpdate({
+                    gearType: nextType,
+                    gearProfile: profile,
+                    gearPressureAngle: normalizeGearPressureAngle(shape.gearPressureAngle),
+                    gearBacklash: shape.gearBacklash ?? DEFAULT_GEAR_BACKLASH,
+                    gearRim: nextType === "internal" ? rim : shape.gearRim,
+                    width: next.width,
+                    depth: next.depth,
+                    size: Math.max(next.width, next.depth),
+                  });
+                }}
               />
             ) : null}
             {threadRoleProperty ? (
@@ -1979,7 +2872,25 @@ export function ShapeInspector({
                 onChange={onProportionLockChange}
               />
             ) : null}
-            <ShapePropertyRows properties={primaryProperties} defaults={propertyDefaults?.main} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+            {textFillMore.length ? (
+              <>
+                <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={primaryProperties.slice(0, textFillEnd)} defaults={propertyDefaults?.main} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+                {/* A text's rarer fill settings (#215) fold away under "More". */}
+                <button className="name-tag-more" type="button" aria-expanded={textFillMoreOpen} onClick={() => setTextFillMoreOpen((open) => !open)}>
+                  <ChevronDown className={textFillMoreOpen ? "open" : ""} size={15} strokeWidth={2.6} />
+                  <span>{t(textFillMoreOpen ? "inspector.less" : "inspector.more")}</span>
+                </button>
+                {textFillMoreOpen ? (
+                  <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={textFillMore} defaults={propertyDefaults?.main} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+                ) : null}
+                <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={primaryProperties.slice(textFillEnd)} defaults={propertyDefaults?.main} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+              </>
+            ) : (
+              <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={primaryProperties} defaults={propertyDefaults?.main} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+            )}
+            {tiltedMeasures && primaryProperties.some((property) => ["width", "length", "height"].includes(property.id)) ? (
+              <p className="cylinder-wrap-hint">{t("prop.tiltedMeasures")}</p>
+            ) : null}
             {onShapeDefaultsChange && propertyDefaults ? (
               <div className="property-defaults-actions">
                 <button type="button" disabled={locked || sameDefaults} title={t("inspector.saveDefaultsHint")} onClick={() => onShapeDefaultsChange(shape.kind, defaultsToSave)}>
@@ -2006,7 +2917,7 @@ export function ShapeInspector({
         </button>
         {positionOpen ? (
           <div className="property-list" id={`position-${shape.id}`}>
-            <ShapePropertyRows properties={positionProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+            <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={positionProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
             {pivot ? (
               <>
                 <div className="property-subheading">
@@ -2015,7 +2926,7 @@ export function ShapeInspector({
                     {t("inspector.pivotRemove")}
                   </button>
                 </div>
-                <ShapePropertyRows properties={pivotProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+                <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={pivotProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
               </>
             ) : null}
           </div>
@@ -2034,7 +2945,7 @@ export function ShapeInspector({
         </button>
         {rotationOpen ? (
           <div className="property-list" id={`rotation-${shape.id}`}>
-            <ShapePropertyRows properties={rotationProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+            <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={rotationProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
           </div>
         ) : null}
       </div>
@@ -2048,7 +2959,7 @@ export function ShapeInspector({
           onSegmentChange={onBentTubeSegmentChange}
         />
       ) : null}
-      {!shapeIgnoresTaper ? (
+      {showTaperCards ? (
         <div className={`property-card ${taperOpen ? "" : "collapsed"}`}>
           <button
             className="property-card-header"
@@ -2062,12 +2973,12 @@ export function ShapeInspector({
           </button>
           {taperOpen ? (
             <div className="property-list" id={`taper-${shape.id}`}>
-              <ShapePropertyRows properties={taperProperties} defaults={propertyDefaults?.taper} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+              <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={taperProperties} defaults={propertyDefaults?.taper} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
             </div>
           ) : null}
         </div>
       ) : null}
-      {!shapeIgnoresTaper ? (
+      {showTaperCards ? (
         <div className={`property-card ${twistOpen ? "" : "collapsed"}`}>
           <button
             className="property-card-header"
@@ -2081,7 +2992,7 @@ export function ShapeInspector({
           </button>
           {twistOpen ? (
             <div className="property-list" id={`twist-${shape.id}`}>
-              <ShapePropertyRows properties={twistProperties} defaults={propertyDefaults?.twist} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+              <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={twistProperties} defaults={propertyDefaults?.twist} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
             </div>
           ) : null}
         </div>
@@ -2100,7 +3011,7 @@ export function ShapeInspector({
           </button>
           {threadOpen ? (
             <div className="property-list" id={`thread-${shape.id}`}>
-              <ShapePropertyRows properties={threadProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+              <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={threadProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
             </div>
           ) : null}
         </div>
@@ -2119,12 +3030,12 @@ export function ShapeInspector({
           </button>
           {gearTeethOpen ? (
             <div className="property-list" id={`gear-teeth-${shape.id}`}>
-              <ShapePropertyRows properties={gearTeethProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+              <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={gearTeethProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
             </div>
           ) : null}
         </div>
       ) : null}
-      {gearType === "helical" ? (
+      {gearTypeHasHelix(gearType ?? undefined) ? (
         <div className={`property-card ${gearHelixOpen ? "" : "collapsed"}`}>
           <button
             className="property-card-header"
@@ -2138,19 +3049,20 @@ export function ShapeInspector({
           </button>
           {gearHelixOpen ? (
             <div className="property-list" id={`gear-helix-${shape.id}`}>
-              <ShapePropertyRows properties={gearHelixProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
+              <ShapePropertyRows formulas={shape.formulas} onFormula={noteFormula} properties={gearHelixProperties} workspace={workspace} disabled={locked} onInteractionActiveChange={onInteractionActiveChange} />
             </div>
           ) : null}
         </div>
       ) : null}
       {!movable.moved ? (
         <div className="inspector-snap-dock">
-          <SnapGridControl units={workspace.units} customGrids={workspace.customSnapGrids} snap={snap} snapOpen={snapOpen} onSnapChange={onSnapChange} onSnapOpenChange={onSnapOpenChange} objectSnap={workspace.objectSnap} onObjectSnapChange={onObjectSnapChange} />
+          <SnapGridControl units={workspace.units} onUnitsChange={onUnitsChange} customGrids={workspace.customSnapGrids} snap={snap} snapOpen={snapOpen} onSnapChange={onSnapChange} onSnapOpenChange={onSnapOpenChange} objectSnap={workspace.objectSnap} onObjectSnapChange={onObjectSnapChange} />
         </div>
       ) : null}
         </>
       ) : null}
     </aside>
+    </SliderSnapContext.Provider>
   );
 }
 
@@ -2159,6 +3071,547 @@ export function ShapeInspector({
  * sliders are the same range rows as everywhere else, so a drag shows a live
  * preview and ends in a single undo step.
  */
+export type TextLayerPatch = { text?: string; font?: string; letterSize?: number; layers?: TextLayer[]; keyring?: NameTagKeyring | null };
+
+/**
+ * A plain text's way to a name tag (#215), first in its settings so a beginner finds it: one
+ * click splits it into a name tag's layers, at a name tag's letter size - as the library's Name tag.
+ */
+function MakeLayersButton({ disabled, onLayerText }: { disabled: boolean; onLayerText: (patch: TextLayerPatch) => void }) {
+  return (
+    <div className="name-tag-start">
+      <button className="inspector-action-button name-tag-start-button" type="button" disabled={disabled} onClick={() => onLayerText({ layers: [...NAME_TAG_LAYERS], letterSize: NAME_TAG_LETTER_SIZE })}>
+        <Layers size={17} strokeWidth={2.5} />
+        <span>{t("nameTag.makeLayers")}</span>
+      </button>
+      <p className="name-tag-hint">
+        {t("nameTag.makeLayersHint")}
+        <GuideHelpLink chapter="text" section="textLayers" className="inspector-help-link" />
+      </p>
+    </div>
+  );
+}
+
+/**
+ * A measure in a narrow table cell (#215): a text field read as the other measure fields are, in
+ * the chosen unit, set on Enter or on leaving it; the arrow keys step it by a tenth at once.
+ */
+function CompactMeasureField({ label, value, min, max, workspace, disabled, onChange, onInteractionActiveChange }: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  workspace: WorkplaneWorkspaceSettings;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+  onInteractionActiveChange?: (active: boolean) => void;
+}) {
+  const holdInteraction = useInteractionHold(onInteractionActiveChange);
+  const step = displayStepFromMillimeters(0.1, workspace);
+  const shown = formatPropertyNumber(millimetersToDisplay(value, workspace), workspace.accuracy, step);
+  const [draft, setDraft] = useState<string | null>(null);
+  const set = (display: number) => onChange(clamp(displayToMillimeters(display, workspace), min, max));
+  const commit = () => {
+    holdInteraction(false);
+    if (draft === null) return;
+    setDraft(null);
+    const parsed = parseMeasurementInput(draft);
+    if (draft !== shown && Number.isFinite(parsed)) set(parsed);
+  };
+  return (
+    <input
+      className="name-tag-measure"
+      type="text"
+      inputMode="decimal"
+      aria-label={label}
+      title={label}
+      value={draft ?? shown}
+      disabled={disabled}
+      onFocus={(event) => {
+        holdInteraction(true);
+        setDraft(shown);
+        selectWholeValue(event.currentTarget);
+      }}
+      onChange={(event) => setDraft(event.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        } else if (event.key === "Escape") {
+          setDraft(shown);
+          event.currentTarget.blur();
+        } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          const next = millimetersToDisplay(value, workspace) + (event.key === "ArrowUp" ? step : -step);
+          set(next);
+          setDraft(formatPropertyNumber(millimetersToDisplay(clamp(displayToMillimeters(next, workspace), min, max), workspace), workspace.accuracy, step));
+        }
+      }}
+    />
+  );
+}
+
+/**
+ * The name list (#215): one name per line, up to 100, and the button that makes a tag of each,
+ * NAME_TAG_GAP apart - no gap to set, one field less.
+ */
+function NameListFields({ disabled, onTextTags, onInteractionActiveChange }: {
+  disabled: boolean;
+  onTextTags: (names: string[], gap: number) => void;
+  onInteractionActiveChange?: (active: boolean) => void;
+}) {
+  const [names, setNames] = useState("");
+  const nameList = namesFromList(names);
+  return (
+    <>
+      <label className="text-layers-names">
+        <span>{t("textLayers.names")}</span>
+        <textarea
+          value={names}
+          rows={4}
+          placeholder={t("textLayers.namesPlaceholder")}
+          disabled={disabled}
+          onChange={(event) => setNames(event.currentTarget.value)}
+          onFocus={() => onInteractionActiveChange?.(true)}
+          onBlur={() => onInteractionActiveChange?.(false)}
+        />
+        <small>{t("textLayers.namesHint")}</small>
+      </label>
+      <button className="inspector-action-button" type="button" disabled={disabled || nameList.length === 0} onClick={() => onTextTags(nameList, NAME_TAG_GAP)}>
+        <Tags size={17} strokeWidth={2.5} />
+        <span>{nameList.length === 0 ? t("nameTag.makeTagsNone") : nameList.length === 1 ? t("nameTag.makeTagsOne") : t("nameTag.makeTags", { count: nameList.length })}</span>
+      </button>
+    </>
+  );
+}
+
+/** A plain text keeps the name list (#215): a tag of the text per name, folded away below. */
+function NameListCard({ shapeId, disabled, onTextTags, onInteractionActiveChange }: {
+  shapeId: string;
+  disabled: boolean;
+  onTextTags: (names: string[], gap: number) => void;
+  onInteractionActiveChange?: (active: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`property-card ${open ? "" : "collapsed"}`}>
+      <button className="property-card-header" type="button" aria-expanded={open} aria-controls={`name-list-${shapeId}`} onClick={() => setOpen((current) => !current)}>
+        <span>{t("textLayers.names")}</span>
+        <ChevronUp className={open ? "" : "collapsed"} size={25} strokeWidth={2.8} />
+      </button>
+      {open ? (
+        <div className="property-list text-layers-body" id={`name-list-${shapeId}`}>
+          <NameListFields disabled={disabled} onTextTags={onTextTags} onInteractionActiveChange={onInteractionActiveChange} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The rows of a layered tag (#215), a name tag's or an icon tag's: one per layer from the top down -
+ * colour, how much wider than the top, its corners, height, without holes - with "+" and "–".
+ * The top row is the letters or the icon themselves and has no width or corners of its own.
+ */
+function LayerRows({ layers, firstLabel, workspace, disabled, onChange, onInteractionActiveChange }: {
+  layers: TextLayer[];
+  firstLabel: string;
+  workspace: WorkplaneWorkspaceSettings;
+  disabled: boolean;
+  onChange: (layers: TextLayer[]) => void;
+  onInteractionActiveChange?: (active: boolean) => void;
+}) {
+  const unit = lengthDisplayUnit(workspace).label;
+  const writeLayers = onChange;
+  const changeLayer = (index: number, changes: Partial<TextLayer>) => writeLayers(layers.map((entry, position) => (position === index ? { ...entry, ...changes } : entry)));
+  const layerName = (index: number) => (index === 0 ? firstLabel : t("textLayers.layer", { number: index + 1 }));
+  return (
+    <>
+      <div className="name-tag-layers-heading">
+        <span>{t("nameTag.layers")}</span>
+        <span className="name-tag-stepper">
+          <button type="button" aria-label={t("nameTag.removeLayer")} title={t("nameTag.removeLayer")} disabled={disabled || layers.length <= MIN_NAME_TAG_LAYERS} onClick={() => writeLayers(removeTextLayer(layers))}>
+            <Minus size={16} strokeWidth={2.8} />
+          </button>
+          <output aria-label={t("nameTag.layers")}>{layers.length}</output>
+          <button type="button" aria-label={t("nameTag.addLayer")} title={t("nameTag.addLayer")} disabled={disabled || layers.length >= MAX_TEXT_LAYERS} onClick={() => writeLayers(addTextLayer(layers))}>
+            <Plus size={16} strokeWidth={2.8} />
+          </button>
+        </span>
+      </div>
+      <div className="name-tag-layers" role="table" aria-label={t("nameTag.layers")}>
+        <div className="name-tag-layer name-tag-layer-head" role="row">
+          <span role="columnheader">{t("nameTag.color")}</span>
+          <span role="columnheader">{t("nameTag.wider", { unit })}</span>
+          <span role="columnheader">{t("nameTag.corners")}</span>
+          <span role="columnheader">{t("nameTag.height", { unit })}</span>
+          <span role="columnheader">{t("nameTag.noHoles")}</span>
+        </div>
+        {layers.map((layer, index) => (
+          <div className="name-tag-layer" role="row" key={index} data-layer={index + 1}>
+            <label className="name-tag-swatch" role="cell" style={{ "--swatch": layer.color } as CSSProperties} title={`${layerName(index)}: ${t("nameTag.color")}`}>
+              <CustomColorInput color={layer.color} disabled={disabled} onCommit={(color) => changeLayer(index, { color })} onInteractionActiveChange={onInteractionActiveChange} />
+            </label>
+            <span role="cell">
+              {index === 0 ? (
+                <span className="name-tag-letters">{firstLabel}</span>
+              ) : (
+                <CompactMeasureField label={`${layerName(index)}: ${t("nameTag.wider", { unit })}`} value={layer.grow} min={0} max={MAX_TEXT_LAYER_GROW} workspace={workspace} disabled={disabled} onChange={(grow) => changeLayer(index, { grow })} onInteractionActiveChange={onInteractionActiveChange} />
+              )}
+            </span>
+            <span role="cell">
+              {/* How the wider outline goes round the corners of the letters; the letters themselves have none. */}
+              {index === 0 ? null : (
+                <select
+                  className="name-tag-corner"
+                  aria-label={`${layerName(index)}: ${t("nameTag.corners")}`}
+                  title={`${layerName(index)}: ${t("nameTag.corners")}`}
+                  value={layer.join ?? "round"}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    const join = event.currentTarget.value;
+                    changeLayer(index, { join: join === "bevel" || join === "miter" ? join : undefined });
+                  }}
+                >
+                  {(["round", "bevel", "miter"] as const).map((join) => (
+                    <option key={join} value={join}>{t(`nameTag.corner.${join}`)}</option>
+                  ))}
+                </select>
+              )}
+            </span>
+            <span role="cell">
+              <CompactMeasureField label={`${layerName(index)}: ${t("nameTag.height", { unit })}`} value={layer.height} min={MIN_TEXT_LAYER_HEIGHT} max={40} workspace={workspace} disabled={disabled} onChange={(height) => changeLayer(index, { height })} onInteractionActiveChange={onInteractionActiveChange} />
+            </span>
+            <span role="cell" className="name-tag-check">
+              <input type="checkbox" aria-label={`${layerName(index)}: ${t("nameTag.noHoles")}`} checked={Boolean(layer.silhouette)} disabled={disabled} onChange={(event) => changeLayer(index, { silhouette: event.currentTarget.checked || undefined })} />
+            </span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The name tag (#215): a layered text's card, open and first. Words, font and letter size; every
+ * layer in a row of its own - colour, how much wider than the letters, height, without holes -
+ * with "+" and "–" and, for a wider layer, its corners; the key ring hole; the name list. Every
+ * change builds the stack again.
+ */
+function NameTagCard({
+  shapeId,
+  stack,
+  workspace,
+  disabled,
+  onLayerText,
+  onTextTags,
+  onInteractionActiveChange,
+}: {
+  shapeId: string;
+  stack: NameTagStack;
+  workspace: WorkplaneWorkspaceSettings;
+  disabled: boolean;
+  onLayerText: (patch: TextLayerPatch) => void;
+  onTextTags: (names: string[], gap: number) => void;
+  onInteractionActiveChange?: (active: boolean) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const { source, layers, keyring } = stack;
+  const writeLayers = (next: TextLayer[]) => onLayerText({ layers: next });
+  const changeLayer = (index: number, changes: Partial<TextLayer>) => writeLayers(layers.map((entry, position) => (position === index ? { ...entry, ...changes } : entry)));
+  const properties: ShapePropertyConfig[] = [
+    { type: "text", id: "nameTagText", label: t("prop.text"), value: source.text ?? "TEXT", onChange: (text) => onLayerText({ text: text.slice(0, 24) || " " }) },
+    textFontProperty(source, (patch) => { if (typeof patch.font === "string") onLayerText({ font: patch.font }); }),
+    { id: "letterSize", label: t("nameTag.letterSize"), value: textLetterSize(source), min: MIN_LETTER_SIZE, max: 60, step: 0.5, hint: t("nameTag.letterSizeHint"), onChange: (letterSize) => onLayerText({ letterSize }) },
+  ];
+
+  return (
+    <div className={`property-card name-tag-card ${open ? "" : "collapsed"}`}>
+      <button className="property-card-header" type="button" aria-expanded={open} aria-controls={`name-tag-${shapeId}`} onClick={() => setOpen((current) => !current)}>
+        <span>{t("nameTag.title")}</span>
+        <ChevronUp className={open ? "" : "collapsed"} size={25} strokeWidth={2.8} />
+      </button>
+      {open ? (
+        <p className="name-tag-hint">
+          {t("nameTag.cardHint")}
+          <GuideHelpLink chapter="text" section="textLayers" className="inspector-help-link" />
+        </p>
+      ) : null}
+      {open ? (
+        <div className="property-list text-layers-body name-tag-body" id={`name-tag-${shapeId}`}>
+          <ShapePropertyRows properties={properties} workspace={workspace} disabled={disabled} onInteractionActiveChange={onInteractionActiveChange} />
+          <LayerRows layers={layers} firstLabel={t("nameTag.letters")} workspace={workspace} disabled={disabled} onChange={writeLayers} onInteractionActiveChange={onInteractionActiveChange} />
+          {/* The top edge of the letters (#225): a printed tag's letters on top are finished, not cut square. */}
+          <div className="name-tag-sides name-tag-edge" role="radiogroup" aria-label={t("nameTag.letterEdge")}>
+            <span>{t("nameTag.letterEdge")}</span>
+            {(["none", "round", "chamfer"] as const).map((kind) => {
+              const active = (layers[0]?.edge?.kind ?? "none") === kind;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={active ? "active" : ""}
+                  disabled={disabled || !layers.length}
+                  onClick={() => changeLayer(0, { edge: kind === "none" ? undefined : { kind, size: layers[0]?.edge?.size ?? Math.min(0.4, layers[0].height) } })}
+                >
+                  {t(`nameTag.edge.${kind}`)}
+                </button>
+              );
+            })}
+          </div>
+          {layers[0]?.edge ? (
+            <RangeProperty
+              id="letterEdgeSize"
+              label={t("nameTag.letterEdgeSize")}
+              value={layers[0].edge.size}
+              min={MIN_TEXT_EDGE}
+              max={Math.max(MIN_TEXT_EDGE, Math.min(MAX_TEXT_EDGE, layers[0].height))}
+              step={0.05}
+              workspace={workspace}
+              disabled={disabled}
+              onChange={(size) => changeLayer(0, { edge: { kind: layers[0].edge!.kind, size } })}
+              onInteractionActiveChange={onInteractionActiveChange}
+            />
+          ) : null}
+          <ToggleProperty
+            label={t("nameTag.keyring")}
+            value={Boolean(keyring)}
+            disabled={disabled || Boolean(source.textCurved)}
+            onChange={(on) => onLayerText({ keyring: on ? { side: "left", diameter: DEFAULT_KEYRING_DIAMETER } : null })}
+          />
+          {keyring ? (
+            <>
+              <RangeProperty id="keyringDiameter" label={t("nameTag.keyringDiameter")} value={keyring.diameter} min={MIN_KEYRING_DIAMETER} max={10} step={0.05} workspace={workspace} disabled={disabled} onChange={(diameter) => onLayerText({ keyring: { ...keyring, diameter } })} onInteractionActiveChange={onInteractionActiveChange} />
+              <div className="name-tag-sides" role="radiogroup" aria-label={t("nameTag.keyringSide")}>
+                <span>{t("nameTag.keyringSide")}</span>
+                {TEXT_KEYRING_SIDES.map((side) => (
+                  <button key={side} type="button" role="radio" aria-checked={keyring.side === side} className={keyring.side === side ? "active" : ""} disabled={disabled} onClick={() => onLayerText({ keyring: { ...keyring, side } })}>
+                    {t(`nameTag.side.${side}`)}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+          <NameListFields disabled={disabled} onTextTags={onTextTags} onInteractionActiveChange={onInteractionActiveChange} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** What the icon tag card changes: the icon's width and the layers; the rest stays as it is. */
+export type IconLayerPatch = { width?: number; layers?: TextLayer[]; keyring?: NameTagKeyring | null };
+
+/**
+ * The icon tag card's wiring: the stack as it stands, the build, the copies on the plate, and
+ * the plate's size for "As many as fit". `isTag` is false for a plain sketch body, which gets
+ * the way to an icon tag instead of the card.
+ */
+export type IconTagControls = {
+  stack: IconLayerStack;
+  isTag: boolean;
+  plate: { width: number; depth: number };
+  /** How much of the plate one tag takes, seen from above, as it stands. */
+  footprint: { width: number; depth: number };
+  onLayer: (patch: IconLayerPatch) => void;
+  onCopies: (count: number) => void;
+  /** Puts another SVG's icon on the tag, keeping its layers and width. */
+  onReplaceSvg: (file: File) => Promise<void>;
+};
+
+/** The QR code card's wiring (#553): the settings the code was made with, and making it again with a new text. */
+export type QrCodeControls = {
+  settings: QrCodeSettings;
+  onRegenerate: (text: string) => Promise<void>;
+};
+
+/**
+ * The QR code card, open and first: the code's text, and "Make again" to build the code anew with
+ * it - where it stands, as wide as it is now. The other choices stay as they were made.
+ */
+function QrCodeCard({ shapeId, controls, disabled }: { shapeId: string; controls: QrCodeControls; disabled: boolean }) {
+  const [open, setOpen] = useState(true);
+  const [text, setText] = useState(controls.settings.text);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => setText(controls.settings.text), [controls.settings.text]);
+  const fits = qrTextFits(text, controls.settings.errorCorrection);
+  const capacity = QR_BYTE_CAPACITY[controls.settings.errorCorrection];
+  const ready = Boolean(text) && fits && text !== controls.settings.text && !busy && !disabled;
+  const regenerate = () => {
+    if (!ready) return;
+    setBusy(true);
+    setError("");
+    controls.onRegenerate(text)
+      .catch((reason) => setError(reason instanceof Error ? localizedError(reason.message) : String(reason)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className={`property-card name-tag-card qr-code-card ${open ? "" : "collapsed"}`}>
+      <button className="property-card-header" type="button" aria-expanded={open} aria-controls={`qr-code-${shapeId}`} onClick={() => setOpen((current) => !current)}>
+        <span>{t("qrCode.title")}</span>
+        <ChevronUp className={open ? "" : "collapsed"} size={25} strokeWidth={2.8} />
+      </button>
+      {open ? (
+        <p className="name-tag-hint">
+          {t("qrCode.cardHint")}
+          <GuideHelpLink chapter="text" section="qrCode" className="inspector-help-link" />
+        </p>
+      ) : null}
+      {open ? (
+        <div className="property-list name-tag-body" id={`qr-code-${shapeId}`}>
+          <label className="qr-code-text">
+            <span>{t("qrCode.text")}</span>
+            <textarea
+              rows={3}
+              value={text}
+              disabled={disabled || busy}
+              aria-invalid={!fits}
+              data-testid="qr-code-card-text"
+              onChange={(event) => setText(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  regenerate();
+                }
+              }}
+            />
+            <small className={fits ? "" : "qr-code-warning"}>
+              {fits ? t("qrCode.count", { used: qrByteLength(text), max: capacity }) : t("qrCode.tooLong", { used: qrByteLength(text), max: capacity })}
+            </small>
+          </label>
+          <button className="inspector-action-button" type="button" disabled={!ready} onClick={regenerate}>
+            <RefreshCw size={17} strokeWidth={2.5} />
+            <span>{busy ? t("qrCode.building") : t("qrCode.regenerate")}</span>
+          </button>
+          {error ? <p className="name-tag-hint icon-tag-card-error" role="alert">{error}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A sketch body's way to an icon tag, first in its settings: one click splits it into the start layers. */
+function MakeIconLayersButton({ disabled, onLayer }: { disabled: boolean; onLayer: (patch: IconLayerPatch) => void }) {
+  return (
+    <div className="name-tag-start">
+      <button className="inspector-action-button name-tag-start-button" type="button" disabled={disabled} onClick={() => onLayer({ layers: [...ICON_TAG_LAYERS] })}>
+        <Layers size={17} strokeWidth={2.5} />
+        <span>{t("nameTag.makeLayers")}</span>
+      </button>
+      <p className="name-tag-hint">
+        {t("iconTag.makeLayersHint")}
+        <GuideHelpLink chapter="text" section="iconTag" className="inspector-help-link" />
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The icon tag card, open and first: the icon's width, the layers as the name tag has them, and
+ * how many tags of it - typed in, or as many as fit on the plate - laid out on the plate's middle.
+ */
+function IconTagCard({ shapeId, controls, workspace, disabled, onInteractionActiveChange }: {
+  shapeId: string;
+  controls: IconTagControls;
+  workspace: WorkplaneWorkspaceSettings;
+  disabled: boolean;
+  onInteractionActiveChange?: (active: boolean) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const [count, setCount] = useState(1);
+  const [fitNote, setFitNote] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const [replaceError, setReplaceError] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const { stack, plate, onLayer, onCopies, onReplaceSvg } = controls;
+  const replace = (file: File) => {
+    setReplacing(true);
+    setReplaceError("");
+    onReplaceSvg(file)
+      .catch((reason) => setReplaceError(reason instanceof Error ? localizedError(reason.message) : String(reason)))
+      .finally(() => setReplacing(false));
+  };
+  const properties: ShapePropertyConfig[] = [
+    { id: "iconWidth", label: t("iconTag.iconWidth"), value: stack.width, min: MIN_ICON_TAG_WIDTH, max: MAX_ICON_TAG_WIDTH, step: 0.5, hint: t("iconTag.iconWidthHint"), onChange: (width) => onLayer({ width }) },
+    { id: "iconTagCount", label: t("iconTag.count"), value: count, min: 1, max: MAX_ICON_TAGS, step: 1, hint: t("iconTag.countHint"), onChange: (value) => { setFitNote(false); setCount(normalizeIconTagCount(value)); } },
+  ];
+  const fill = () => {
+    const fits = iconTagFitCount(controls.footprint, plate);
+    setFitNote(fits === 0);
+    setCount(normalizeIconTagCount(Math.max(1, fits)));
+  };
+  return (
+    <div className={`property-card name-tag-card icon-tag-card ${open ? "" : "collapsed"}`}>
+      <button className="property-card-header" type="button" aria-expanded={open} aria-controls={`icon-tag-${shapeId}`} onClick={() => setOpen((current) => !current)}>
+        <span>{t("iconTag.title")}</span>
+        <ChevronUp className={open ? "" : "collapsed"} size={25} strokeWidth={2.8} />
+      </button>
+      {open ? (
+        <p className="name-tag-hint">
+          {t("iconTag.cardHint")}
+          <GuideHelpLink chapter="text" section="iconTag" className="inspector-help-link" />
+        </p>
+      ) : null}
+      {open ? (
+        <div className="property-list text-layers-body name-tag-body" id={`icon-tag-${shapeId}`}>
+          <input
+            ref={fileRef}
+            type="file"
+            accept={`.svg,image/svg+xml,${PICTURE_FILE_ACCEPT}`}
+            hidden
+            data-testid="icon-tag-replace-file"
+            onChange={(event) => {
+              const chosen = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (chosen) replace(chosen);
+            }}
+          />
+          <button className="inspector-action-button" type="button" disabled={disabled || replacing} onClick={() => fileRef.current?.click()}>
+            <FolderOpen size={17} strokeWidth={2.5} />
+            <span>{replacing ? t("iconTag.building") : t("iconTag.replace")}</span>
+          </button>
+          {replaceError ? <p className="name-tag-hint icon-tag-card-error" role="alert">{replaceError}</p> : null}
+          <ShapePropertyRows properties={properties.slice(0, 1)} workspace={workspace} disabled={disabled} onInteractionActiveChange={onInteractionActiveChange} />
+          <LayerRows layers={stack.layers} firstLabel={t("iconTag.icon")} workspace={workspace} disabled={disabled} onChange={(layers) => onLayer({ layers })} onInteractionActiveChange={onInteractionActiveChange} />
+          {/* The key ring hole as on the name tag (#391): its size and its side; the ear is on the bottom layer. */}
+          <ToggleProperty
+            label={t("nameTag.keyring")}
+            value={Boolean(stack.keyring)}
+            disabled={disabled}
+            onChange={(on) => onLayer({ keyring: on ? { side: "left", diameter: DEFAULT_KEYRING_DIAMETER } : null })}
+          />
+          {stack.keyring ? (
+            <>
+              <RangeProperty id="keyringDiameter" label={t("nameTag.keyringDiameter")} value={stack.keyring.diameter} min={MIN_KEYRING_DIAMETER} max={10} step={0.05} workspace={workspace} disabled={disabled} onChange={(diameter) => onLayer({ keyring: { ...stack.keyring!, diameter } })} onInteractionActiveChange={onInteractionActiveChange} />
+              <div className="name-tag-sides" role="radiogroup" aria-label={t("nameTag.keyringSide")}>
+                <span>{t("nameTag.keyringSide")}</span>
+                {TEXT_KEYRING_SIDES.map((side) => (
+                  <button key={side} type="button" role="radio" aria-checked={stack.keyring!.side === side} className={stack.keyring!.side === side ? "active" : ""} disabled={disabled} onClick={() => onLayer({ keyring: { ...stack.keyring!, side } })}>
+                    {t(`nameTag.side.${side}`)}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+          <ShapePropertyRows properties={properties.slice(1)} workspace={workspace} disabled={disabled} onInteractionActiveChange={onInteractionActiveChange} />
+          <button className="inspector-action-button" type="button" disabled={disabled} onClick={fill}>
+            <Grid3x3 size={17} strokeWidth={2.5} />
+            <span>{t("iconTag.fill")}</span>
+          </button>
+          {fitNote ? <p className="name-tag-hint" role="status">{t("iconTag.fitsNone")}</p> : null}
+          <button className="inspector-action-button" type="button" disabled={disabled || count < 2} onClick={() => onCopies(count)}>
+            <Tags size={17} strokeWidth={2.5} />
+            <span>{t("iconTag.makeTags", { count })}</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Wrapping a flat body around a cylinder (#106): the diameter of the wall,
  * outward or into the wall, and the button. Folded away until asked for, as
@@ -2202,7 +3655,8 @@ function CylinderWrapCard({
             value={diameter}
             min={1}
             max={400}
-            step={1}
+            // Tenths of a millimetre: a cup is 63.5 across, not 63 or 64 (#274).
+            step={0.1}
             workspace={workspace}
             disabled={disabled}
             onChange={setDiameter}
@@ -2397,6 +3851,8 @@ function ShapePropertyRows({
   defaults,
   workspace,
   disabled,
+  formulas,
+  onFormula,
   onInteractionActiveChange,
 }: {
   properties: ShapePropertyConfig[];
@@ -2404,6 +3860,9 @@ function ShapePropertyRows({
   defaults?: PropertyDefaultValues | null;
   workspace: WorkplaneWorkspaceSettings;
   disabled?: boolean;
+  /** The calculations the body's fields remember (#180), and where a field reports the one it was just set from. */
+  formulas?: FieldFormulas;
+  onFormula?: (id: string, text: string | null | undefined) => void;
   onInteractionActiveChange?: (active: boolean) => void;
 }) {
   return properties.map((property) => {
@@ -2421,7 +3880,9 @@ function ShapePropertyRows({
     }
     const differs = typeof fallback === "number" && Math.abs(fallback - property.value) > Math.max(1e-6, (property.step ?? 0.01) / 10);
     const onReset = differs ? () => property.onChange(fallback as number) : undefined;
-    return <RangeProperty {...property} key={property.id} workspace={workspace} disabled={disabled || property.disabled} onReset={onReset} onInteractionActiveChange={onInteractionActiveChange} />;
+    // A double click on the slider goes back to the default, also when the first click of it has just moved the value.
+    const onDefault = typeof fallback === "number" ? () => property.onChange(fallback) : undefined;
+    return <RangeProperty {...property} key={property.id} workspace={workspace} disabled={disabled || property.disabled} onReset={onReset} onDefault={onDefault} formula={formulas?.[property.id]} onFormula={onFormula ? (text) => onFormula(property.id, text) : undefined} onInteractionActiveChange={onInteractionActiveChange} />;
   });
 }
 
@@ -2431,6 +3892,8 @@ function PropertyResetButton({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       className="property-reset"
+      // Out of the Tab order: Tab goes from one value to the next (#300).
+      tabIndex={-1}
       title={t("inspector.resetProperty")}
       aria-label={t("inspector.resetProperty")}
       // Inside a label: neither focus nor the label's own click should reach the slider.
@@ -2455,8 +3918,11 @@ export function SnapGridControl({
   onSnapOpenChange,
   objectSnap,
   onObjectSnapChange,
+  onUnitsChange,
 }: {
   units: string;
+  /** Switches between millimetres and inches without the settings window (#422). */
+  onUnitsChange?: (units: string) => void;
   /** The user's own snap measures, listed after the fixed steps. */
   customGrids?: CustomSnapGrid[];
   snap: GridSize;
@@ -2471,10 +3937,16 @@ export function SnapGridControl({
   return (
     <div className="snap-row">
       <span>{t("inspector.snapGrid")}</span>
-      <button className="snap-select" onClick={() => onSnapOpenChange((value) => !value)}>
+      <button className="snap-select" data-help={t("inspector.snapGrid")} onClick={() => onSnapOpenChange((value) => !value)}>
         <span className="snap-select-label">{label(snap)}</span>
         <ChevronDown size={12} fill="currentColor" />
       </button>
+      {onUnitsChange ? (
+        <span className="snap-units" role="group" aria-label={t("inspector.unitsSwitch")} title={t("inspector.unitsSwitch")}>
+          <button type="button" data-help={t("inspector.unitsSwitch")} aria-pressed={units === "Metric (Default)"} onClick={() => onUnitsChange("Metric (Default)")}>mm</button>
+          <button type="button" data-help={t("inspector.unitsSwitch")} aria-pressed={units === "Imperial"} onClick={() => onUnitsChange("Imperial")}>in</button>
+        </span>
+      ) : null}
       {snapOpen ? (
         <div className="snap-menu">
           {snapGridOptions(units, customGrids).map((size) => (
@@ -2570,17 +4042,31 @@ function RangeProperty({
   min,
   max,
   step = 0.01,
+  hint,
   workspace,
   disabled,
   onChange,
   onReset,
+  onDefault,
+  formula,
+  onFormula,
   onInteractionActiveChange,
-}: RangePropertyConfig & { workspace: WorkplaneWorkspaceSettings; disabled?: boolean; onReset?: () => void; onInteractionActiveChange?: (active: boolean) => void }) {
+}: RangePropertyConfig & { workspace: WorkplaneWorkspaceSettings; disabled?: boolean; onReset?: () => void; onDefault?: () => void; formula?: string; onFormula?: (text: string | null | undefined) => void; onInteractionActiveChange?: (active: boolean) => void }) {
   const holdInteraction = useInteractionHold(onInteractionActiveChange);
-  const allowsAboveSliderMax = ["length", "width", "height", "starOuterSize", "starInnerSize", "crescentThickness", "honeycombCellSize", "honeycombWallThickness", "honeycombFrameWidth", "bentTubeSize", "bentTubeBendRadius"].includes(id) || id.endsWith("Length") || id.endsWith("Width");
+  const snapStepMm = useContext(SliderSnapContext);
+  const draggingSliderRef = useRef(false);
+  // Firefox sends one last value after the pointer is up, so a drag ends a moment later than the pointer does.
+  const sliderReleaseTimerRef = useRef<number | undefined>(undefined);
+  const endSliderDrag = () => {
+    window.clearTimeout(sliderReleaseTimerRef.current);
+    sliderReleaseTimerRef.current = window.setTimeout(() => { draggingSliderRef.current = false; }, 120);
+  };
+  const allowsAboveSliderMax = ["length", "width", "height", "outerDiameter", "innerDiameter", "starOuterSize", "starInnerSize", "crescentThickness", "honeycombCellSize", "honeycombWallThickness", "honeycombFrameWidth", "bentTubeSize", "bentTubeBendRadius"].includes(id) || id.endsWith("Length") || id.endsWith("Width");
   const isLength = propertyUsesLengthUnit(id);
   const accuracy = workspace.accuracy;
-  const actualValue = Math.max(min, Number.isFinite(value) ? value : min);
+  // A position can be typed beyond the slider, on both sides (#425).
+  const freePosition = id === "positionX" || id === "positionY" || id === "positionZ" || id === "pivotX" || id === "pivotY" || id === "pivotZ";
+  const actualValue = freePosition && Number.isFinite(value) ? value : Math.max(min, Number.isFinite(value) ? value : min);
   const controlValue = isLength ? millimetersToDisplay(actualValue, workspace) : actualValue;
   const controlMin = isLength ? millimetersToDisplay(min, workspace) : min;
   const controlMax = isLength ? millimetersToDisplay(max, workspace) : max;
@@ -2588,14 +4074,22 @@ function RangeProperty({
   const sliderValue = clamp(controlValue, controlMin, controlMax);
   const position = ((sliderValue - controlMin) / Math.max(Number.EPSILON, controlMax - controlMin)) * 100;
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(formatPropertyNumber(controlValue, accuracy, controlStep));
+  const [draft, setDraft] = useState(ROTATION_PROPERTY_IDS.has(id) ? String(Number(controlValue.toFixed(2))) : formatPropertyNumber(controlValue, accuracy, controlStep));
   const unit = isLength ? lengthDisplayUnit(workspace).label : ROTATION_PROPERTY_IDS.has(id) ? "°" : null;
-  // Inches read as fractions (1⅝), like Tinkercad; the slider and typed decimals stay exact.
-  const formatShown = (shown: number) => (unit === "in" && showsInchFractions(workspace) ? formatFractionalInches(shown) : formatPropertyNumber(shown, accuracy, controlStep));
+  // Inches read as fractions (1⅝), like similar tools; the slider and typed decimals stay exact.
+  // An angle keeps two decimals (11.25 stays 11.25, #552); the other whole-step fields show whole numbers.
+  const formatShown = (shown: number) => (unit === "in" && showsInchFractions(workspace)
+    ? formatFractionalInches(shown)
+    : ROTATION_PROPERTY_IDS.has(id) ? String(Number(shown.toFixed(2))) : formatPropertyNumber(shown, accuracy, controlStep));
   const toModelValue = (nextValue: number) => isLength ? displayToMillimeters(nextValue, workspace) : nextValue;
+  // The calculation the field was last set from comes back when it is entered (#180), as long as
+  // the value still equals it; a value changed by a handle or the slider shows the number again.
+  const shownFormula = formulaMatchesValue(formula, controlValue) ? formula : undefined;
+  const openingDraft = () => shownFormula ?? formatShown(controlValue);
+  const openedWithRef = useRef<string | null>(null);
   const commitDraft = () => {
-    // Leaving the field untouched keeps the exact value, not its rounded reading.
-    if (draft === formatShown(controlValue)) {
+    // Leaving the field untouched keeps the exact value, not its rounded reading - and its formula.
+    if (draft === (openedWithRef.current ?? formatShown(controlValue))) {
       setEditing(false);
       holdInteraction(false);
       return;
@@ -2605,38 +4099,96 @@ function RangeProperty({
       : parseMeasurementInput(draft);
     const finiteNext = Number.isFinite(next) ? next : controlValue;
     const nextModelValue = toModelValue(finiteNext);
-    onChange(allowsAboveSliderMax ? Math.max(min, nextModelValue) : clamp(nextModelValue, min, max));
+    // The formula rides along with the value it set, in the same change; a plain number clears it.
+    onFormula?.(Number.isFinite(next) ? formulaToRemember(draft) : null);
+    onChange(freePosition ? clamp(nextModelValue, -POSITION_TYPED_LIMIT, POSITION_TYPED_LIMIT) : allowsAboveSliderMax ? Math.max(min, nextModelValue) : clamp(nextModelValue, min, max));
+    onFormula?.(undefined);
     setEditing(false);
     holdInteraction(false);
   };
+  // The mouse wheel in a field that has the focus changes its value (#226). Only a field that was clicked, so the
+  // panel still scrolls under a pointer that merely passes over one. A listener of its own, as the browser treats a wheel
+  // listener of React as one that may not stop the scroll.
+  const numberInputRef = useRef<HTMLInputElement>(null);
+  const keepSelectedRef = useRef(false);
+  const wheelHandlerRef = useRef<((event: WheelEvent) => void) | null>(null);
+  wheelHandlerRef.current = (event: WheelEvent) => {
+    const input = numberInputRef.current;
+    const turn = wheelTurn(event);
+    if (!input || disabled || !editing || document.activeElement !== input || turn === 0) return;
+    event.preventDefault();
+    const base = wheelBaseStep(controlMin, controlMax, controlStep, unit === "in");
+    const parsed = parseMeasurementInput(draft);
+    const current = Number.isFinite(parsed) ? parsed : controlValue;
+    const turned = wheelNextValue(current, turn < 0 ? 1 : -1, base, { shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey });
+    // The wheel stops at the field's lower limit, also for the figure shown: it went on below it, into negative sizes, which the body
+    // then kept at the limit and the field showed again as 0.01 only when it was left (#576, prmod3d).
+    const next = freePosition ? turned : Math.max(turned, controlMin);
+    const nextModelValue = toModelValue(next);
+    onChange(freePosition ? clamp(nextModelValue, -POSITION_TYPED_LIMIT, POSITION_TYPED_LIMIT) : allowsAboveSliderMax ? Math.max(min, nextModelValue) : clamp(nextModelValue, min, max));
+    const shown = formatShown(freePosition || allowsAboveSliderMax ? next : clamp(next, controlMin, controlMax));
+    // What is shown is the new starting point, so leaving the field keeps the exact value and does not read it again.
+    openedWithRef.current = shown;
+    setDraft(shown);
+    // The whole value stays selected, so that typing after the wheel replaces it, as after the click (#226).
+    // Every render until a key is typed puts the selection back, as the field's value is written again.
+    keepSelectedRef.current = true;
+  };
+  useLayoutEffect(() => {
+    const input = numberInputRef.current;
+    if (keepSelectedRef.current && input && document.activeElement === input) selectWholeValue(input);
+  });
+  useEffect(() => {
+    const input = numberInputRef.current;
+    if (!input) return;
+    const onWheel = (event: WheelEvent) => wheelHandlerRef.current?.(event);
+    input.addEventListener("wheel", onWheel, { passive: false });
+    return () => input.removeEventListener("wheel", onWheel);
+  }, []);
   const handleSliderChange = (nextValue: number) => {
-    const next = clamp(Number.isFinite(nextValue) ? nextValue : controlMin, controlMin, controlMax);
+    let next = clamp(Number.isFinite(nextValue) ? nextValue : controlMin, controlMin, controlMax);
+    // Dragged with the mouse on a long slider: onto the snap grid (not for a short one, which the grid would only make coarse).
+    if (draggingSliderRef.current && isLength && snapStepMm > 0 && max - min >= snapStepMm * 20) {
+      const snappedMm = Math.round(toModelValue(next) / snapStepMm) * snapStepMm;
+      next = clamp(millimetersToDisplay(clamp(snappedMm, min, max), workspace), controlMin, controlMax);
+    }
     onChange(clamp(toModelValue(next), min, max));
     setDraft(formatShown(next));
   };
-  return (
+  const row = (
     <label className="range-property" style={{ "--slider-pos": `${position}%` } as CSSProperties}>
       <span className="range-property-header">
         <span className="range-property-name">{label}{onReset ? <PropertyResetButton onClick={onReset} /> : null}</span>
         <span className="range-value-control">
           <input
+            ref={numberInputRef}
             type="text"
             value={editing ? draft : formatShown(controlValue)}
             disabled={disabled}
             inputMode={unit === "in" ? "text" : "decimal"}
+            title={shownFormula ? `= ${shownFormula}` : undefined}
+            data-formula={shownFormula ? "" : undefined}
             onFocus={(event) => {
               holdInteraction(true);
-              setDraft(formatShown(controlValue));
+              const opening = openingDraft();
+              openedWithRef.current = opening;
+              setDraft(opening);
               setEditing(true);
               selectWholeValue(event.currentTarget);
             }}
-            onChange={(event) => setDraft(event.currentTarget.value)}
-            onBlur={commitDraft}
+            onChange={(event) => {
+              keepSelectedRef.current = false;
+              setDraft(event.currentTarget.value);
+            }}
+            onBlur={() => {
+              keepSelectedRef.current = false;
+              commitDraft();
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.currentTarget.blur();
               } else if (event.key === "Escape") {
-                setDraft(formatShown(controlValue));
+                setDraft(openingDraft());
                 setEditing(false);
               }
             }}
@@ -2647,6 +4199,8 @@ function RangeProperty({
       <div className="range-control">
         <input
           type="range"
+          // Out of the Tab order: the number field above is the keyboard's way in, and Tab goes on to the next value (#300).
+          tabIndex={-1}
           min={controlMin}
           max={controlMax}
           step={controlStep}
@@ -2654,30 +4208,75 @@ function RangeProperty({
           disabled={disabled}
           onFocus={() => holdInteraction(true)}
           onBlur={() => holdInteraction(false)}
-          onPointerDown={() => holdInteraction(true)}
-          onPointerUp={() => holdInteraction(false)}
-          onPointerCancel={() => holdInteraction(false)}
+          onPointerDown={() => {
+            window.clearTimeout(sliderReleaseTimerRef.current);
+            draggingSliderRef.current = true;
+            holdInteraction(true);
+          }}
+          onPointerUp={() => {
+            endSliderDrag();
+            holdInteraction(false);
+          }}
+          onPointerCancel={() => {
+            endSliderDrag();
+            holdInteraction(false);
+          }}
           onChange={(event) => handleSliderChange(Number(event.currentTarget.value))}
+          onDoubleClick={() => onDefault?.()}
         />
       </div>
     </label>
   );
+  // Outside the label, so a click on the words does not jump into the field.
+  return hint ? <>{row}<p className="property-hint">{hint}</p></> : row;
 }
 
+/**
+ * A text of a shape. The field owns what is typed: `onChange` commits through the editor, for a
+ * name tag after an await, and a controlled field set back to the shape's older text meanwhile
+ * broke an IME in the middle of a word - "ishi" came out as "いｓい", unconvertible. So the
+ * field is uncontrolled: the shape's text is written into it only while it is not being edited,
+ * and a word being composed (Japanese, Chinese, Korean) is committed once, when it is done.
+ */
 function TextProperty({ label, value, disabled, onChange, onInteractionActiveChange }: Omit<TextPropertyConfig, "id"> & { id?: string } & { disabled?: boolean; onInteractionActiveChange?: (active: boolean) => void }) {
   const holdInteraction = useInteractionHold(onInteractionActiveChange);
+  const field = useRef<HTMLInputElement>(null);
+  const editing = useRef(false);
+  const composing = useRef(false);
+  useEffect(() => {
+    if (field.current && !editing.current && field.current.value !== value) field.current.value = value;
+  }, [value]);
   return (
     <label className="text-property">
       <span>{label}</span>
       <input
+        ref={field}
         type="text"
-        value={value}
+        defaultValue={value}
         disabled={disabled}
         maxLength={24}
         spellCheck={false}
-        onFocus={() => holdInteraction(true)}
-        onBlur={() => holdInteraction(false)}
-        onChange={(event) => onChange(event.currentTarget.value)}
+        onFocus={() => {
+          editing.current = true;
+          holdInteraction(true);
+        }}
+        onBlur={(event) => {
+          editing.current = false;
+          composing.current = false;
+          holdInteraction(false);
+          // What the shape kept of the text (trimmed, cut to length), now that the editing is over.
+          if (event.currentTarget.value !== value) event.currentTarget.value = value;
+        }}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={(event) => {
+          composing.current = false;
+          onChange(event.currentTarget.value);
+        }}
+        onChange={(event) => {
+          if (!composing.current) onChange(event.currentTarget.value);
+        }}
       />
     </label>
   );
@@ -2878,34 +4477,65 @@ function GearTypeSelector({ value, disabled, onChange }: { value: GearType; disa
 }
 
 /**
- * The properties panel for several parts at once (#183), as in Tinkercad: how many are
+ * The properties panel for several parts at once (#183), as in similar tools: how many are
  * selected, solid or hole and a colour for all of them, and locking. Sizes stay with a single
- * body, the handles and Scale by percent. Locked parts are left as they are.
+ * body, the handles and Scale by percent. One locked part holds the whole selection: the
+ * panel then only offers unlocking.
  */
 export function SelectionInspector({
   shapes,
   onSetHole,
   onSetColor,
   onToggleLocked,
+  onToggleHidden,
   onInteractionActiveChange,
+  workspace,
+  snap,
+  snapOpen,
+  onSnapChange,
+  onSnapOpenChange,
+  onUnitsChange,
+  onObjectSnapChange,
+  onSnapDockedChange,
 }: {
   shapes: readonly WorkplaneShape[];
   onSetHole: (hole: boolean) => void;
   onSetColor: (color: string) => void;
   onToggleLocked: () => void;
+  /** Hides the selected parts, or shows them again when all of them are hidden (#491); the button of a single part's panel. */
+  onToggleHidden?: () => void;
   onInteractionActiveChange?: (active: boolean) => void;
+  /** The snap grid sits at the foot of this panel too, so it stays reachable with several parts selected (#601). */
+  workspace: WorkplaneWorkspaceSettings;
+  snap: GridSize;
+  snapOpen: boolean;
+  onSnapChange: Dispatch<SetStateAction<GridSize>>;
+  onSnapOpenChange: Dispatch<SetStateAction<boolean>>;
+  onUnitsChange?: (units: string) => void;
+  onObjectSnapChange?: (enabled: boolean) => void;
+  /** True while the snap grid is shown in this panel, so the free-standing control steps aside. */
+  onSnapDockedChange?: (docked: boolean) => void;
 }) {
   useLanguage();
   const movable = useMovablePanel<HTMLElement>("layerling.editor.inspectorPosition", INSPECTOR_PANEL);
+  useEffect(() => {
+    onSnapDockedChange?.(!movable.moved);
+    return () => onSnapDockedChange?.(false);
+  }, [movable.moved, onSnapDockedChange]);
+  const allHidden = shapes.length > 0 && shapes.every((shape) => shape.hidden);
   const [colorOpen, setColorOpen] = useState(false);
   const { colors: recentColors, remember: rememberColor } = useRecentColors(SOLID_COLORS);
+  const { colors: keptColors, toggle: toggleKeptColor } = useKeptColors();
   const solidKinds = shapes.filter((shape) => !isNonSolidShapeKind(shape.kind));
   const allLocked = shapes.length > 0 && shapes.every((shape) => shape.locked);
+  const anyLocked = shapes.some((shape) => shape.locked);
   const allHoles = solidKinds.length > 0 && solidKinds.every((shape) => shape.hole);
   const noHoles = solidKinds.every((shape) => !shape.hole);
   const solids = solidKinds.filter((shape) => !shape.hole);
   const sharedColor = solids.length > 0 && solids.every((shape) => shape.color.toLowerCase() === solids[0].color.toLowerCase()) ? solids[0].color : null;
   const swatch = sharedColor ?? solids[0]?.color ?? SOLID_COLORS[0];
+  // Two involute gears: where they mesh (#201).
+  const gearPair = shapes.length === 2 ? involuteGearPair(shapes[0], shapes[1]) : null;
   const pick = (color: string) => {
     onSetColor(color);
     rememberColor(color);
@@ -2925,9 +4555,14 @@ export function SelectionInspector({
         </div>
         <div className="inspector-header-actions">
           <GuideHelpLink section="selectionProperties" className="inspector-help-link" />
-          <button className={allLocked ? "inspector-header-icon active" : "inspector-header-icon"} aria-label={allLocked ? t("outliner.unlock") : t("outliner.lock")} onClick={onToggleLocked}>
+          <button className={allLocked ? "inspector-header-icon active" : "inspector-header-icon"} aria-label={allLocked ? t("outliner.unlock") : t("outliner.lock")} aria-keyshortcuts="Control+L" title={t("camera.shortcut", { label: allLocked ? t("outliner.unlock") : t("outliner.lock"), keys: "Ctrl+L" })} onClick={onToggleLocked}>
             {allLocked ? <Lock size={16} /> : <Unlock size={16} />}
           </button>
+          {onToggleHidden ? (
+            <button className={allHidden ? "inspector-header-icon active" : "inspector-header-icon"} aria-label={allHidden ? t("outliner.show") : t("outliner.hide")} aria-keyshortcuts="Control+H" title={t("camera.shortcut", { label: allHidden ? t("outliner.show") : t("outliner.hide"), keys: "Ctrl+H" })} onClick={onToggleHidden}>
+              {allHidden ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          ) : null}
         </div>
       </div>
       {solidKinds.length > 0 ? (
@@ -2938,12 +4573,12 @@ export function SelectionInspector({
               if (noHoles) setColorOpen((open) => !open);
               else onSetHole(false);
             }}
-            disabled={allLocked}
+            disabled={anyLocked}
             aria-pressed={noHoles}
             aria-expanded={colorOpen}
           >
             <span className="large-solid-swatch" style={{ "--swatch": swatch } as CSSProperties} />
-            <span>{t("inspector.solid")}</span>
+            <span>{t("inspector.solid")} <span className="key-hint">(S)</span></span>
           </button>
           <button
             className={allHoles ? "active hole-choice" : "hole-choice"}
@@ -2951,17 +4586,17 @@ export function SelectionInspector({
               onSetHole(true);
               setColorOpen(false);
             }}
-            disabled={allLocked}
+            disabled={anyLocked}
             aria-pressed={allHoles}
           >
             <span className="large-hole-swatch" />
-            <span>{t("inspector.hole")}</span>
+            <span>{t("inspector.hole")} <span className="key-hint">(H)</span></span>
           </button>
           {!noHoles && !allHoles ? <p className="selection-mixed-note">{t("inspector.selectionMixed")}</p> : null}
         </div>
       ) : null}
       {colorOpen ? (
-        <div className="color-card" aria-label={t("inspector.shapeColor")}>
+        <div className="color-card" aria-label={t("inspector.shapeColor")} data-help-section-all="colorCard">
           <div className="color-card-header">
             <span>{t("inspector.color")}</span>
             <span className="color-value">{sharedColor ? sharedColor.toUpperCase() : t("inspector.selectionMixedColors")}</span>
@@ -2975,37 +4610,40 @@ export function SelectionInspector({
                 style={{ "--shape-swatch": color } as CSSProperties}
                 title={color.toUpperCase()}
                 aria-label={t("aria.setColor", { color })}
-                disabled={allLocked}
+                disabled={anyLocked}
                 onClick={() => pick(color)}
               />
             ))}
-            <label className={allLocked ? "custom-color disabled" : "custom-color"} title={t("inspector.customColor")}>
-              <CustomColorInput color={swatch} disabled={allLocked} onCommit={pick} onInteractionActiveChange={onInteractionActiveChange} />
+            <label className={anyLocked ? "custom-color disabled" : "custom-color"} title={t("inspector.customColor")}>
+              <CustomColorInput color={swatch} disabled={anyLocked} onCommit={pick} onInteractionActiveChange={onInteractionActiveChange} />
               <span>{t("inspector.custom")}</span>
             </label>
           </div>
-          {recentColors.length > 0 ? (
-            <div className="color-recent">
-              <span className="color-recent-label">{t("inspector.recentColors")}</span>
-              <div className="color-grid">
-                {recentColors.map((color) => (
-                  <button
-                    key={color}
-                    className={sharedColor?.toLowerCase() === color ? "selected" : ""}
-                    type="button"
-                    style={{ "--shape-swatch": color } as CSSProperties}
-                    title={color.toUpperCase()}
-                    aria-label={t("aria.setColor", { color })}
-                    disabled={allLocked}
-                    onClick={() => pick(color)}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : null}
+          <ColorKeepRows
+            recent={recentColors}
+            kept={keptColors}
+            current={sharedColor}
+            palette={SOLID_COLORS}
+            disabled={anyLocked}
+            isSelected={(color) => sharedColor?.toLowerCase() === color}
+            onPick={pick}
+            onToggleKeep={toggleKeptColor}
+          />
         </div>
       ) : null}
+      {gearPair ? (
+        <p className="selection-gear-pair" role="status">
+          {gearPair.distance === null
+            ? t("inspector.gearPairMismatch", { a: plainNumber(gearPair.modules[0]), b: plainNumber(gearPair.modules[1]) })
+            : t(gearPair.internal ? "inspector.gearPairInternal" : "inspector.gearPair", { distance: plainNumber(gearPair.distance), current: plainNumber(gearPair.current) })}
+        </p>
+      ) : null}
       <p className="selection-inspector-hint">{t("inspector.selectionHint")}</p>
+      {!movable.moved ? (
+        <div className="inspector-snap-dock">
+          <SnapGridControl units={workspace.units} onUnitsChange={onUnitsChange} customGrids={workspace.customSnapGrids} snap={snap} snapOpen={snapOpen} onSnapChange={onSnapChange} onSnapOpenChange={onSnapOpenChange} objectSnap={workspace.objectSnap} onObjectSnapChange={onObjectSnapChange} />
+        </div>
+      ) : null}
     </aside>
   );
 }

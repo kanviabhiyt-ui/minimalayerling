@@ -2,7 +2,7 @@ import { describe, it } from "vitest";
 import { writeFileSync } from "node:fs";
 import { encodePng } from "./png";
 import type * as THREE from "three";
-import { BoxGeometry } from "three";
+import { BoxGeometry, TorusGeometry } from "three";
 import { regularPolygonAspect } from "@/lib/regularPolygonFootprint";
 import { createPrismGeometry } from "@/lib/prismGeometry";
 import { createSpringGeometry } from "@/lib/springGeometry";
@@ -12,13 +12,25 @@ import { createCrescentGeometry } from "@/lib/crescentGeometry";
 import { createSlotGeometry } from "@/lib/slotGeometry";
 import { createDovetailGeometry } from "@/lib/dovetailGeometry";
 import { createHingeGeometry } from "@/lib/hingeGeometry";
+import { createGridfinityGeometry } from "@/lib/gridfinityGeometry";
 import { createKnurlGeometry } from "@/lib/knurlGeometry";
 import { createTeardropGeometry, teardropHeightForTipAngle } from "@/lib/teardropGeometry";
+import { createLoftGeometry } from "@/lib/loftGeometry";
 import { createScrewHoleGeometry } from "@/lib/screwHoleGeometry";
 import { createHoneycombGeometry } from "@/lib/honeycombGeometry";
 import { createRoundedBoxGeometry } from "@/lib/roundedBoxGeometry";
 import { createThreadGeometry } from "@/lib/threadGeometry";
 import { bentTubeNaturalDimensions, createBentTubeGeometry } from "@/lib/bentTubeGeometry";
+import { createGearGeometry } from "@/lib/gearGeometry";
+import manifoldModule from "manifold-3d";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { rememberManifoldRuntime } from "@/lib/manifoldHandle";
+import { ICON_TAG_LAYERS } from "@/lib/iconTag";
+import { textLetterSizePatch } from "@/lib/nameTag";
+import { textDisplayGeometry } from "@/lib/textFill";
+import { loadTextFonts } from "@/lib/textFonts";
+import { DEFAULT_TEXT_LAYERS, textLayerShapes } from "@/lib/textLayers";
+import type { WorkplaneShape } from "@/types/layerling";
 
 /*
  * Zeichnet die Symbole fuer die Formenliste aus genau der Geometrie, die der
@@ -239,6 +251,32 @@ function render({ name, build, height, lay, azimuth, elevation }: Variant) {
 
 describe("palette icons", () => {
   it("renders them from the real geometry", () => {
+    // The ring gear and the rack (#201), beside the drawn spur, helical and bevel gear pictures.
+    render({
+      name: "apps/web/public/assets/editor/gear-types/internal.png",
+      height: 6,
+      lay: false,
+      azimuth: 35,
+      elevation: 50,
+      build: () => createGearGeometry({ width: 44, depth: 44, height: 6, teeth: 18, gearType: "internal", gearProfile: "involute", gearRim: 3, gearBacklash: 0 }),
+    });
+    render({
+      name: "apps/web/public/assets/editor/gear-types/rack.png",
+      height: 6,
+      lay: false,
+      azimuth: 35,
+      elevation: 50,
+      build: () => createGearGeometry({ width: 10 * Math.PI * 2, depth: 9, height: 6, teeth: 10, gearType: "rack", gearProfile: "involute", gearBacklash: 0 }),
+    });
+    // The herringbone gear (#265, #277): a gear type needs its picture, or its button in the inspector stays black.
+    render({
+      name: "apps/web/public/assets/editor/gear-types/herringbone.png",
+      height: 14,
+      lay: false,
+      azimuth: 35,
+      elevation: 40,
+      build: () => createGearGeometry({ width: 32, depth: 32, height: 14, teeth: 14, gearType: "herringbone", gearProfile: "involute", gearBacklash: 0, helixAngle: 25, helixQuality: 15 }),
+    });
     render({
       name: "apps/web/public/assets/editor/shape-icons-gray/thread.png",
       height: 14,
@@ -397,6 +435,14 @@ describe("palette icons", () => {
       build: () => createScrewHoleGeometry({ kind: "countersink", width: 16, depth: 16, height: 20, screwHoleShaft: 8, screwHoleAngle: 90 }),
     });
     render({
+      name: "apps/web/public/assets/editor/shape-icons-gray/doubleCountersink.png",
+      height: 12,
+      lay: false,
+      azimuth: 35,
+      elevation: 32,
+      build: () => createScrewHoleGeometry({ kind: "doubleCountersink", width: 16, depth: 16, height: 20, screwHoleShaft: 8, screwHoleAngle: 90 }),
+    });
+    render({
       // Schraeg von vorn auf die Stirnseite, damit Rundung und Spitze zu sehen sind.
       name: "apps/web/public/assets/editor/shape-icons-gray/teardrop.png",
       height: teardropHeightForTipAngle(16, 90),
@@ -404,6 +450,28 @@ describe("palette icons", () => {
       azimuth: 35,
       elevation: 18,
       build: () => createTeardropGeometry({ width: 16, depth: 30, height: teardropHeightForTipAngle(16, 90) }),
+    });
+    render({
+      // Von eckig auf rund, mit Wand: von oben schraeg, damit die Oeffnung zeigt, was der Uebergang ist (#188).
+      name: "apps/web/public/assets/editor/shape-icons-gray/loft.png",
+      height: 28,
+      lay: false,
+      azimuth: 30,
+      elevation: 34,
+      build: () => createLoftGeometry({
+        size: 36,
+        width: 36,
+        depth: 36,
+        height: 28,
+        loftBottomOutline: "rectangle",
+        loftTopOutline: "round",
+        loftBottomWidth: 36,
+        loftBottomDepth: 36,
+        loftTopWidth: 22,
+        loftTopDepth: 22,
+        loftBottomCorner: 3,
+        loftWall: 2.5,
+      }),
     });
     render({
       name: "apps/web/public/assets/editor/shape-icons-gray/honeycomb.png",
@@ -428,6 +496,15 @@ describe("palette icons", () => {
       azimuth: 30,
       elevation: 34,
       build: () => createHingeGeometry({ width: 36, depth: 30, height: 8, hingeKnuckles: 5 }),
+    });
+    render({
+      // A bin of two units from above at an angle: the stacking lip and the inside show.
+      name: "apps/web/public/assets/editor/shape-icons-gray/gridfinity.png",
+      height: 18.4,
+      lay: false,
+      azimuth: 30,
+      elevation: 34,
+      build: () => createGridfinityGeometry({ width: 83.5, depth: 41.5, height: 18.4, gridfinityType: "bin", gridfinityLip: true }),
     });
     render({
       // Gekreuzt, weil man eine Raendelung an den Rauten erkennt; schraeg von oben.
@@ -475,5 +552,84 @@ describe("palette icons", () => {
         build: () => createBentTubeGeometry({ ...fields, ...natural }),
       });
     }
+  });
+});
+
+describe("palette icon of the name tag (#215)", () => {
+  it("renders the default layers of a short word", async () => {
+    const runtime = await manifoldModule();
+    runtime.setup();
+    rememberManifoldRuntime(runtime);
+    await loadTextFonts();
+    const words: WorkplaneShape = { id: "icon", name: "Text", kind: "text", color: "#ffffff", x: 0, z: 0, elevation: 0, rotation: 0, width: 40, depth: 20, height: 1, size: 40, text: "Ab", font: "Sans" };
+    const layers = textLayerShapes({ ...words, ...textLetterSizePatch(words, 12) }, DEFAULT_TEXT_LAYERS);
+    const pieces = layers.map((layer) => {
+      const piece = textDisplayGeometry(layer);
+      const flat = piece.index ? piece.toNonIndexed() : piece;
+      Object.keys(flat.attributes).filter((name) => name !== "position").forEach((name) => flat.deleteAttribute(name));
+      flat.translate(0, layer.elevation ?? 0, 0);
+      return flat;
+    });
+    const stack = mergeGeometries(pieces, false);
+    stack.computeVertexNormals();
+    const height = Math.max(...layers.map((layer) => (layer.elevation ?? 0) + layer.height));
+    render({
+      name: "apps/web/public/assets/editor/shape-icons-gray/nameTag.png",
+      height,
+      lay: false,
+      azimuth: 30,
+      elevation: 42,
+      build: () => stack,
+    });
+  });
+});
+
+describe("palette icon of the icon tag", () => {
+  it("renders the default layers of the word SVG", async () => {
+    const runtime = await manifoldModule();
+    runtime.setup();
+    rememberManifoldRuntime(runtime);
+    await loadTextFonts();
+    // The word says what goes in: an SVG file. A heart or a cloud read as the library's own shapes.
+    const words: WorkplaneShape = { id: "icon", name: "Text", kind: "text", color: "#ffffff", x: 0, z: 0, elevation: 0, rotation: 0, width: 40, depth: 20, height: 1, size: 40, text: "SVG", font: "Sans" };
+    const layers = textLayerShapes({ ...words, ...textLetterSizePatch(words, 12) }, ICON_TAG_LAYERS);
+    const pieces = layers.map((layer) => {
+      const piece = textDisplayGeometry(layer);
+      const flat = piece.index ? piece.toNonIndexed() : piece;
+      Object.keys(flat.attributes).filter((name) => name !== "position").forEach((name) => flat.deleteAttribute(name));
+      flat.translate(0, layer.elevation ?? 0, 0);
+      return flat;
+    });
+    const stack = mergeGeometries(pieces, false);
+    stack.computeVertexNormals();
+    const height = Math.max(...layers.map((layer) => (layer.elevation ?? 0) + layer.height));
+    render({
+      name: "apps/web/public/assets/editor/shape-icons-gray/iconTag.png",
+      height,
+      lay: false,
+      azimuth: 30,
+      elevation: 42,
+      build: () => stack,
+    });
+  });
+});
+
+describe("palette icon of the torus", () => {
+  it("renders a donut with a round profile, as the editor builds it", () => {
+    // The old picture was SketchForge's flat ring with a square profile (reported by DrJones).
+    const tube = 4.5;
+    render({
+      name: "apps/web/public/assets/editor/shape-icons-gray/torus.png",
+      height: tube * 2,
+      lay: false,
+      azimuth: 35,
+      elevation: 34,
+      build: () => {
+        const geometry = new TorusGeometry(12, tube, 36, 144);
+        geometry.rotateX(Math.PI / 2);
+        geometry.translate(0, tube, 0);
+        return geometry.toNonIndexed();
+      },
+    });
   });
 });

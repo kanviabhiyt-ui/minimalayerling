@@ -19,8 +19,8 @@ export const editorTargetSchema = {
  */
 export const creatableShapeKinds = [
   "box", "roundedBox", "cube", "cylinder", "slot", "ellipse", "polygon", "sphere", "cone", "pyramid", "wedge",
-  "roundRoof", "halfSphere", "torus", "tube", "bentTube", "star", "heart", "crescent", "text", "thread", "spring", "gear",
-  "honeycomb", "hinge", "knurl", "dovetail", "counterbore", "countersink", "teardrop", "ruler", "sketch",
+  "roundRoof", "halfSphere", "torus", "loft", "tube", "bentTube", "star", "heart", "crescent", "text", "thread", "spring", "gridfinity", "gear",
+  "hinge", "knurl", "dovetail", "counterbore", "countersink", "doubleCountersink", "teardrop", "ruler", "sketch",
 ];
 
 /**
@@ -28,7 +28,7 @@ export const creatableShapeKinds = [
  * `threadProfiles.ts` und `threadGeometry.ts`; ein Test schlaegt fehl, sobald
  * diese Ansage davon abweicht.
  */
-export const threadProfiles = ["v", "trapezoidal", "round", "whitworth"];
+export const threadProfiles = ["v", "trapezoidal", "round", "whitworth", "custom"];
 
 export const threadSizeNames = [
   "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12",
@@ -59,38 +59,46 @@ export const threadSizeSetting = {
  * geprueft wie in den Einstellungen; was daneben liegt, wird eingefangen.
  */
 export const shapeSettingSchema = {
-  sides: { type: "number", description: "Cylinder, slot, cone, tube, polygon, pyramid, round roof, teardrop, counterbore, countersink. Left out on a round body, the side count follows the diameter." },
-  steps: { type: "number", description: "Sphere and half sphere: how finely the surface is divided." },
+  sides: { type: "number", description: "Cylinder, slot, cone, tube, polygon, pyramid, round roof, teardrop, counterbore, countersink, doubleCountersink, torus (around the ring). Left out on a round body, the side count follows the diameter." },
+  steps: { type: "number", description: "Sphere and half sphere: how finely the surface is divided. Torus: how finely the tube is divided; left out, it follows the size." },
   bevel: { type: "number", description: "Tube: wall thickness. Text: rounding of the lettering." },
   segments: { type: "number", description: "Text only: steps in the rounding." },
   topRadius: { type: "number", description: "Cone only: radius of the flat top. 0 runs to a point." },
   baseRadius: { type: "number", description: "Cone only: radius at the base." },
   topWidth: { type: "number", description: "Pyramid only: width of the flat top. 0 runs to a point." },
   topDepth: { type: "number", description: "Pyramid only: depth of the flat top. 0 runs to a point." },
-  taperTopWidth: { type: "number", description: "Taper, on every shape except gear, thread, spring, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: width of the top face. Setting one value of a face pins the other." },
-  taperTopDepth: { type: "number", description: "Taper, on every shape except gear, thread, spring, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: depth of the top face." },
-  taperBottomWidth: { type: "number", description: "Taper, on every shape except gear, thread, spring, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: width of the bottom face." },
-  taperBottomDepth: { type: "number", description: "Taper, on every shape except gear, thread, spring, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: depth of the bottom face." },
-  extrudeTwist: { type: "number", description: "On every shape except gear, thread, spring, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: rotates the top face relative to the base, in degrees, for a twisted extrusion." },
-  extrudeTopOffsetX: { type: "number", description: "On every shape except gear, thread, spring, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: shifts the top face along the shape's own X axis, in mm, for a leaning extrusion." },
-  extrudeTopOffsetZ: { type: "number", description: "On every shape except gear, thread, spring, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: shifts the top face along the shape's own Z axis, in mm, for a leaning extrusion." },
+  taperTopWidth: { type: "number", description: "Taper, on every shape except gear, thread, spring, gridfinity, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: width of the top face. Setting one value of a face pins the other." },
+  taperTopDepth: { type: "number", description: "Taper, on every shape except gear, thread, spring, gridfinity, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: depth of the top face." },
+  taperBottomWidth: { type: "number", description: "Taper, on every shape except gear, thread, spring, gridfinity, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: width of the bottom face." },
+  taperBottomDepth: { type: "number", description: "Taper, on every shape except gear, thread, spring, gridfinity, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: depth of the bottom face." },
+  extrudeTwist: { type: "number", description: "On every shape except gear, thread, spring, gridfinity, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: rotates the top face relative to the base, in degrees, for a twisted extrusion." },
+  extrudeTopOffsetX: { type: "number", description: "On every shape except gear, thread, spring, gridfinity, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: shifts the top face along the shape's own X axis, in mm, for a leaning extrusion." },
+  extrudeTopOffsetZ: { type: "number", description: "On every shape except gear, thread, spring, gridfinity, knurl, hinge, pyramid, bentTube, teardrop, counterbore, countersink and ruler: shifts the top face along the shape's own Z axis, in mm, for a leaning extrusion." },
   teeth: { type: "number", description: "Gear only." },
-  toothSize: { type: "number", description: "Gear only." },
-  toothWidth: { type: "number", description: "Gear only." },
+  gearProfile: { type: "string", enum: ["involute", "round", "simple"], description: "Gear only: involute teeth that mesh (new gears), round teeth made of arcs (like Tinkercad's Useful gear: forgiving on small printed gears, a smooth grip on knobs), or the plain straight teeth older designs have. An involute gear's width and depth are its outside diameter, module x (teeth + 2): for module 1.5 and 20 teeth give width and depth 33. Round teeth stand lower, so a round gear's outside diameter is module x (teeth + 1.2): module 1.5 and 20 teeth give 31.8. Two gears with the same module and tooth shape mesh at a centre distance of module x (teeth1 + teeth2) / 2; gearBacklash applies to both, gearPressureAngle only to involute teeth." },
+  gearPressureAngle: { type: "number", description: "Involute gear only: pressure angle in degrees, 14.5 to 30 (default 20)." },
+  gearBacklash: { type: "number", description: "Involute gear only: play of a meshing pair in mm, half taken off each gear (default 0.2, 0 for an exact gear)." },
+  toothSize: { type: "number", description: "Gear with simple teeth only." },
+  toothWidth: { type: "number", description: "Gear with simple teeth only." },
   centerHoleSize: { type: "number", description: "Gear only: bore through the middle." },
-  gearType: { type: "string", enum: ["spur", "helical", "bevel"], description: "Gear only." },
-  helixAngle: { type: "number", description: "Helical gear only." },
+  gearType: { type: "string", enum: ["spur", "helical", "herringbone", "bevel", "internal", "rack"], description: "Gear only. \"herringbone\" is two helical halves turning opposite ways, like an arrow: it centres itself on its shaft and has no axial thrust, which is why it suits 3D printing; it takes the same helixAngle and helixQuality as a helical gear, and two meshing herringbone gears have angles of opposite sign. \"internal\" is a ring gear with its teeth pointing in, the outer wheel of a planetary set: width and depth are its outside diameter, module x (teeth + 2.5) + 2 x gearRim (round teeth: module x (teeth + 1.7)), and a pinion of the same module meshes inside it at a centre distance of module x (teeth - pinion teeth) / 2; ring teeth = sun teeth + 2 x planet teeth. \"rack\" is a bar along x with its teeth towards +z: width = teeth x pi x module (so racks of one module line up end to end), depth the bar's thickness, free above the teeth plus 0.5; a gear of the same module rolls on it with its centre teeth x module / 2 in front of the pitch line, which lies a module behind the tooth tips. Both take involute or round teeth, never simple ones, and no centerHoleSize." },
+  gearRim: { type: "number", description: "Ring gear only: the rim outside the teeth, in mm (default 3)." },
+  helixAngle: { type: "number", description: "Helical and herringbone gear only. With involute teeth the true helix angle on the pitch circle: two helical gears mesh with the same module and angle, one positive and one negative; with simple teeth the turn from foot to top." },
   helixQuality: { type: "number", description: "Helical gear only." },
   threadRole: { type: "string", enum: ["rod", "screw", "nut", "bore"], description: "Thread only. A bore becomes a cutter that threads the part it is grouped with." },
   threadHead: { type: "string", enum: ["cylinder", "countersunk", "hex"], description: "Thread only, and only for a screw." },
   threadHand: { type: "string", enum: ["right", "left"], description: "Thread only." },
-  threadProfile: { type: "string", enum: threadProfiles, description: "Thread only: tooth shape. \"v\" is the sharp 60-degree ISO default (M, UNC, UNF); trapezoidal and round both leave a flat crest and root, which prints more reliably; \"whitworth\" is the 55-degree profile with rounded crest and root of the G pipe threads (ISO 228-1)." },
+  threadProfile: { type: "string", enum: threadProfiles, description: "Thread only: tooth shape. \"v\" is the sharp 60-degree ISO default (M, UNC, UNF); trapezoidal and round both leave a flat crest and root, which prints more reliably; \"whitworth\" is the 55-degree profile with rounded crest and root of the G pipe threads (ISO 228-1); \"custom\" is a symmetric trapezoid whose depth and flank angle you set with threadDepth and threadFlankAngle." },
   threadDiameter: { type: "number", description: "Thread only, in millimetres: 6 is an M6, 20.955 a G1/2 pipe thread. Width and depth follow it, they are not set separately. For a standard size, threadSize is simpler." },
   threadPitch: { type: "number", description: "Thread only, in millimetres per turn: an M6 runs 1.0 as standard." },
   threadClearance: { type: "number", description: "Thread only, for nuts and tapped holes: how much room the thread leaves so a printed pair still turns." },
+  threadAxialClearance: { type: "number", description: "Thread only, for nuts and tapped holes: extra play along the axis (mm, 0 to 1 but at most a fifth of the pitch, default 0): each tooth of the part gets this much thinner while the diameter stays. Add it to a small threadClearance for a thread that turns freely without rattling sideways." },
+  threadDepth: { type: "number", description: "Thread only, with threadProfile \"custom\": the thread depth in millimetres, outer minus core radius, so the core diameter is threadDiameter minus twice this. Default is the V thread's depth at the pitch (0.54 of it); at least a tenth of the pitch, at most 40 % of the diameter, and not so deep that the two flanks would take more than nine tenths of the pitch at the flank angle." },
+  threadFlankAngle: { type: "number", description: "Thread only, with threadProfile \"custom\": the angle between the two flanks of a tooth in degrees, 10 to 90, default 60 (the V thread; 30 is a trapezoid thread). At 90 or less no flank is flatter than 45 degrees to the horizontal, so the thread prints without supports." },
   threadBoltClearance: { type: "number", description: "Thread only, for rods and screws: how much thinner in diameter (mm, 0 to 1, default 0) the bolt is built, so a printed bolt fits a metal nut. Try 0.2 to 0.3." },
   threadQuality: { type: "number", description: "Thread only: columns around the circumference." },
-  threadChamfer: { type: "number", description: "Thread only: the break at the ends that leads the first turn in." },
+  threadChamfer: { type: "number", description: "Thread only: the break at the ends that leads the first turn in. On a nut, tapped hole and rod it is the top end (and the bottom end too, unless threadChamferBottom is given); on a screw it is the tip. On a nut or tapped hole the 45 degree cone reaches down to the thread core." },
+  threadChamferBottom: { type: "number", description: "Thread only, for a rod, nut or tapped hole: the chamfer at the bottom end when it should differ from the top one. Left out, the bottom end has threadChamfer. A screw has no chamfer there." },
   threadHeadHeight: { type: "number", description: "Thread only, and only for a screw: height of the head. Left out it follows the standard for the size." },
   threadHeadChamfer: { type: "number", description: "Thread only, and only for a screw with a cylinder or hex head: the chamfer that breaks the sharp rim of the head. 0 leaves it sharp." },
   springTurns: { type: "number", description: "Spring only." },
@@ -107,10 +115,7 @@ export const shapeSettingSchema = {
   crescentThickness: { type: "number", description: "Crescent only: thickness at the crescent center in mm." },
   crescentTipFillet: { type: "number", description: "Crescent only: fillet radius at horn tips in mm (0 to 8)." },
   crescentQuality: { type: "number", description: "Crescent only: quality / segment count for arc and tip rounding (16 to 64)." },
-  honeycombCellSize: { type: "number", description: "Honeycomb only: cell diameter / distance across flats in mm (3 to 50)." },
-  honeycombWallThickness: { type: "number", description: "Honeycomb only: wall thickness between cells in mm (0.4 to 10)." },
-  honeycombFrameWidth: { type: "number", description: "Honeycomb only: solid frame border width around grid in mm (0 to 50)." },
-  knurlPattern: { type: "string", enum: ["straight", "diamond"], description: "Knurl only: \"straight\" grooves along the axis (default; an exact CAD body, so the edge tool works on it) or \"diamond\", two slanted rows crossing into small diamonds (a mesh). A knurl is a round grip: width is the diameter (depth follows), height the length." },
+  knurlPattern: { type: "string", enum: ["straight", "diamond", "round"], description: "Knurl only: \"straight\" grooves along the axis (default; an exact CAD body, so the edge tool works on it), \"diamond\", two slanted rows crossing into small diamonds (a mesh), or \"round\", straight grooves and ridges as a smooth wave of arcs, a pleasant grip for knobs (an exact body; its depth stays below 0.45 of the pitch round the grip). A knurl is a round grip: width is the diameter (depth follows), height the length." },
   knurlCount: { type: "number", description: "Knurl only: number of grooves around the grip, 6 up to what fits at a 0.8 mm pitch around the diameter, at most 180 (default 30)." },
   knurlDepth: { type: "number", description: "Knurl only: depth of a groove in mm, 0.1 up to a third of the radius (default 0.6)." },
   knurlAngle: { type: "number", description: "Diamond knurl only: angle of the grooves to the axis in degrees, 10 to 60 (default 30)." },
@@ -119,14 +124,61 @@ export const shapeSettingSchema = {
   hingePinDiameter: { type: "number", description: "Hinge only: diameter of the pin in mm (default 3); the other part's bore is wider by the clearance." },
   hingeLeafThickness: { type: "number", description: "Hinge only: thickness of the two leaves in mm (default 2), at most the knuckle radius less the bore radius so a leaf stays below the bore." },
   hingeClearance: { type: "number", description: "Hinge only: gap in mm between the moving parts (0.1 to 1, default 0.4) - around the pin, between the knuckles and in front of the leaves. Go up for a printer that tends to fuse, down for a tighter hinge." },
+  hingePinless: { type: "boolean", description: "Hinge only: leave the printed pin out. The bore (pin diameter plus the clearance) then runs through every knuckle, the ends included, for a pin of your own such as a piece of filament or wire (default false)." },
+  gridfinityType: { type: "string", enum: ["bin", "baseplate"], description: "Gridfinity only: a bin, or the baseplate bins stand in, to the published Gridfinity measures so they fit parts printed from other designs. The size is whole grid units of 42 mm: a bin is 42 x units - 0.5 across and deep (41.5, 83.5, 125.5 ... up to 6 units, 251.5), 7 mm per height unit, up to 20 units, plus 4.4 for the stacking lip (a 3-unit bin is 25.4 tall); a baseplate is 42 x units across and deep and 5 tall. Any width, depth or height is rounded to the nearest whole units. When a baseplate becomes a bin, give its height too, or it gets one height unit. With gridfinityHalfGrid a bin's units are cells of 21 mm instead." },
+  gridfinityLip: { type: "boolean", description: "Gridfinity bin only: the stacking lip on top of the wall that the next bin's feet sit in (default true). Switching it keeps the height units and adds or takes off the 4.4 mm." },
+  gridfinityMagnets: { type: "boolean", description: "Gridfinity bin only: holes for 6 x 2 mm magnets under each foot, 6.5 mm wide and 2.4 deep, 13 mm from the middle of the unit both ways (default false); on the half-size grid one hole under each foot, see gridfinityHalfGrid. A baseplate has none." },
+  gridfinityHalfGrid: { type: "boolean", description: "Gridfinity bin only: a half-size grid (default false). The width and depth then count cells of 21 mm: a bin is 21 x units - 0.5 (20.5, 41.5, 62.5 ... up to 12 units, 251.5), with a foot under every cell, the same steps and corners, four to a socket of an ordinary baseplate. Switching it on keeps the outline; switching it off rounds an odd count up to whole units of 42 mm. With magnets each foot gets one hole, 2.5 mm both ways from its middle towards the corner of its cell on the 42 mm grid, counted from the bin's left back corner (-x, -z). A baseplate ignores it." },
+  gridfinityLabelBack: { type: "boolean", description: "Gridfinity bin only, 3 height units or more and a floor low enough (see gridfinityFloorHeight): a label shelf along the inside of the back wall (default false). The shelf is flat on top, with a 1.2 mm strip down at the front and an underside rising at 36 degrees from the wall; its top is 0.85 mm below 7 mm per height unit (20.15 mm for 3 units), so the feet of a bin stacked on the lip stay 0.5 mm clear. Shelves on several walls join at the corners; each wall has its own width, length and offset (gridfinityLabelBackWidth, gridfinityLabelBackLength, gridfinityLabelBackOffset and the same for Front, Left and Right), and the corner settings apply to all of them." },
+  gridfinityLabelFront: { type: "boolean", description: "Gridfinity bin only: a label shelf along the front wall (default false); see gridfinityLabelBack." },
+  gridfinityLabelLeft: { type: "boolean", description: "Gridfinity bin only: a label shelf along the left wall (default false); see gridfinityLabelBack." },
+  gridfinityLabelRight: { type: "boolean", description: "Gridfinity bin only: a label shelf along the right wall (default false); see gridfinityLabelBack." },
+  gridfinityLabelBackWidth: { type: "number", description: "Gridfinity bin only: how far the back wall's label shelf reaches out from it in mm (default 14, at least 4). The underside ends above the floor (at most about 17 in a bin of 3 height units, less with a raised floor), and across the bin the shelves and their corner pieces leave at least 2 mm open." },
+  gridfinityLabelBackLength: { type: "number", description: "Gridfinity bin only: the back wall's label shelf length in mm; 0 (the default), or a length that leaves at most 1 mm at both ends (1.8 mm with the stacking lip), runs it from wall to wall, into the round corners. At least 10; an end that comes that close to a wall, or stops on that wall's shelf, runs into it." },
+  gridfinityLabelBackOffset: { type: "number", description: "Gridfinity bin only: moves the back wall's label shelf of a set length along the wall, in mm from the middle (default 0); positive is to the right (+x). It stays on its wall." },
+  gridfinityLabelFrontWidth: { type: "number", description: "Gridfinity bin only: as gridfinityLabelBackWidth, for the front wall's label shelf." },
+  gridfinityLabelFrontLength: { type: "number", description: "Gridfinity bin only: as gridfinityLabelBackLength, for the front wall's label shelf." },
+  gridfinityLabelFrontOffset: { type: "number", description: "Gridfinity bin only: moves the front wall's label shelf of a set length along the wall, in mm from the middle (default 0); positive is to the right (+x). It stays on its wall." },
+  gridfinityLabelLeftWidth: { type: "number", description: "Gridfinity bin only: as gridfinityLabelBackWidth, for the left wall's label shelf." },
+  gridfinityLabelLeftLength: { type: "number", description: "Gridfinity bin only: as gridfinityLabelBackLength, for the left wall's label shelf." },
+  gridfinityLabelLeftOffset: { type: "number", description: "Gridfinity bin only: moves the left wall's label shelf of a set length along the wall, in mm from the middle (default 0); positive is towards the front (+z). It stays on its wall." },
+  gridfinityLabelRightWidth: { type: "number", description: "Gridfinity bin only: as gridfinityLabelBackWidth, for the right wall's label shelf." },
+  gridfinityLabelRightLength: { type: "number", description: "Gridfinity bin only: as gridfinityLabelBackLength, for the right wall's label shelf." },
+  gridfinityLabelRightOffset: { type: "number", description: "Gridfinity bin only: moves the right wall's label shelf of a set length along the wall, in mm from the middle (default 0); positive is towards the front (+z). It stays on its wall." },
+  gridfinityLabelCorner: { type: "string", enum: ["round", "chamfer"], description: "Gridfinity bin only: where a label shelf meets a wall or another shelf, the corner rounded (default) or chamfered. With round, a shelf of a set length also has the front corners of its free ends rounded by the same size (at most half its width and half its length); with chamfer they stay square." },
+  gridfinityLabelCornerSize: { type: "number", description: "Gridfinity bin only: the size of that rounding or chamfer in mm, 0 to 10 (default 2); 0 leaves the corners sharp." },
+  gridfinityScoopBack: { type: "boolean", description: "Gridfinity bin only, 2 height units or more and a floor low enough (see gridfinityFloorHeight): a finger scoop along the inside of the back wall (default false). The floor rises along a quarter circle into the wall, from wall to wall, so small parts can be pushed out; scoops on neighbouring walls meet in their corner, gridfinityScoopRadius applies to all of them, and a bin with a scoop has every inner floor edge rounded by 2.8 mm." },
+  gridfinityScoopFront: { type: "boolean", description: "Gridfinity bin only: a finger scoop along the front wall (default false); see gridfinityScoopBack." },
+  gridfinityScoopLeft: { type: "boolean", description: "Gridfinity bin only: a finger scoop along the left wall (default false); see gridfinityScoopBack." },
+  gridfinityScoopRight: { type: "boolean", description: "Gridfinity bin only: a finger scoop along the right wall (default false); see gridfinityScoopBack." },
+  gridfinityScoopRadius: { type: "number", description: "Gridfinity bin only: the finger scoops' radius in mm, at least 3.5. Unset, it is half the height from the floor (5.95 mm up unless gridfinityFloorHeight raises it) to where the stacking lip's support leaves the wall, 1.65 mm under 7 mm per height unit, or to the top of a bin without the lip: 6.7 for a bin of 3 height units with the lip, 7.525 without. It stays at least 0.5 mm less than that height, and across the bin it leaves at least 2 mm of floor, between two scoops facing each other or between a scoop and the wall opposite it." },
+  gridfinityFloorHeight: { type: "number", description: "Gridfinity bin only: the floor's height inside in mm, measured from the underside of the bin (default 5.95, the 1.2 mm floor on the feet). Raised, the bin is solid up to it, a blank to cut shapes into: at most where the stacking lip's support leaves the wall, 1.65 mm under 7 mm per height unit (19.35 for 3 units), so a stacked bin's feet stay 1.3 mm clear, or the top of a bin without the lip, a solid block. Not in a bin of 1 height unit with the lip. Finger scoops start on it and label shelves can reach less far out above it; both are left out once it leaves them no room." },
   dovetailNeckWidth: { type: "number", description: "Dovetail only: width of the narrow neck in mm; the shape's width is the wide end, its depth the length of the tail. Must be narrower than the width." },
-  screwHoleShaft: { type: "number", description: "Counterbore and countersink only: diameter of the shaft below the head in mm. The shape's width is the head diameter, its height the whole length; the head end is on top." },
+  screwHoleShaft: { type: "number", description: "Counterbore, countersink and doubleCountersink: diameter of the shaft below the head (on the doubleCountersink, between the two cones) in mm. The shape's width is the head diameter, its height the whole length; the head end of a counterbore and a countersink is on top." },
   screwHoleHeadDepth: { type: "number", description: "Counterbore only: depth of the cylindrical head pocket in mm." },
-  screwHoleAngle: { type: "number", description: "Countersink only: opening angle of the cone in degrees (30 to 150, default 90 for a countersunk screw)." },
+  screwHoleAngle: { type: "number", description: "Countersink and doubleCountersink: opening angle of the cone in degrees (30 to 150, default 90 for a countersunk screw). A doubleCountersink is chamfered on both faces; if it is too short for two cones they meet in the middle at this angle." },
+  loftBottomOutline: { type: "string", enum: ["round", "rectangle", "polygon"], description: "Loft (transition) only: the outline at the bottom - round (a circle, or an ellipse when width and length differ), rectangle (corners rounded by loftBottomCorner) or polygon (loftBottomSides corners). A loft joins its bottom outline to its top outline with a straight-ruled wall: a hose adapter, a square fan onto a round duct, a stand. Its frame is what both ends need together; width and depth stretch both ends alike." },
+  loftTopOutline: { type: "string", enum: ["round", "rectangle", "polygon"], description: "Loft only: the outline at the top, as loftBottomOutline." },
+  loftBottomWidth: { type: "number", description: "Loft only: width (x) of the bottom outline in mm." },
+  loftBottomDepth: { type: "number", description: "Loft only: length (z) of the bottom outline in mm." },
+  loftTopWidth: { type: "number", description: "Loft only: width (x) of the top outline in mm." },
+  loftTopDepth: { type: "number", description: "Loft only: length (z) of the top outline in mm." },
+  loftBottomCorner: { type: "number", description: "Loft only: corner radius of a rectangular bottom in mm (0 for sharp corners)." },
+  loftTopCorner: { type: "number", description: "Loft only: corner radius of a rectangular top in mm." },
+  loftBottomSides: { type: "number", description: "Loft only: number of corners of a polygonal bottom, 3 to 24." },
+  loftTopSides: { type: "number", description: "Loft only: number of corners of a polygonal top, 3 to 24." },
+  loftOffsetX: { type: "number", description: "Loft only: how far the top's middle sits from the bottom's along the width (x), in mm; the bottom stays in place when it changes." },
+  loftOffsetZ: { type: "number", description: "Loft only: how far the top's middle sits from the bottom's along the length (z), in mm." },
+  loftWall: { type: "number", description: "Loft only: wall thickness in mm. 0 (default) is a solid body; more makes a tube open at both ends, the opening inset by the wall at the bottom and at the top." },
+  loftSmooth: { type: "number", description: "Loft only: 0 to 1 (default 0), how much of an S-curve the sides take between the two ends instead of a straight line: the sides leave both ends straight up and change their size in between, like a hose adapter that flares smoothly from a narrow to a wide pipe. It works with a wall, a twist, a tilt and an offset." },
+  loftTwist: { type: "number", description: "Loft only: degrees the section turns from bottom to top about the vertical, evenly on the way up, -360 to 360 (default 0). The sides then wind round." },
+  loftTiltX: { type: "number", description: "Loft only: degrees the top end tilts about the x axis, -45 to 45: positive raises its front (+z) edge. The sections tilt evenly on the way up; the highest point stays at the height, and a tilt too steep for the height is reduced." },
+  loftTiltZ: { type: "number", description: "Loft only: degrees the top end tilts about the z axis, -45 to 45: positive raises its right (+x) side. Same as loftTiltX otherwise." },
+  slotEndRatio: { type: "number", description: "Capsule (slot) only: the small end's diameter as a share of the large one, 0.1 to 1 (default 1, two equal ends). The large end sits at the start of the long axis, the small one at its end, the sides run as tangents to both - a belt guard. The large diameter is the capsule's short side; the centre distance is the long side less both radii." },
   dovetailClearance: { type: "number", description: "Dovetail only: gap in mm (0 to 2, default 0.2) added on every side while the dovetail is a hole - a copy of the tail set to hole cuts a socket the tail fits into." },
   cornerFillet: { type: "number", description: "Rounded box only: fillet radius of vertical corners in mm." },
   topBottomFillet: { type: "number", description: "Rounded box only: fillet radius of top and bottom edges in mm." },
-  roundedBoxQuality: { type: "number", description: "Rounded box only: quality / segment count for fillet rounding (4 to 32)." },
+  roundedBoxQuality: { type: "number", description: "Rounded box only: quality / segment count for fillet rounding (1 to 32; 1 gives chamfered corners)." },
   bentTubeProfile: { type: "string", enum: ["round", "square", "hexagon", "octagon"], description: "Bent tube only: outer cross-section." },
   bentTubeInnerProfile: { type: "string", enum: ["none", "round", "square", "hexagon", "octagon"], description: "Bent tube only: inner cross-section; \"none\" makes a solid tube." },
   bentTubeSize: { type: "number", description: "Bent tube only: outer diameter of a round tube, width across flats of a polygonal one, in mm (1 to 500)." },
@@ -148,7 +200,7 @@ export const shapeSettingSchema = {
     description: "Bent tube only: the chain of segments, each a straight run followed by an arc bend. The tube starts along +X; roll 0 bends within the workplane, roll 90 bends upward. layerling_read_scene reports this list as JSON text, which is accepted here as well.",
   },
   text: { type: "string", description: "Text only: the lettering itself." },
-  font: { type: "string", description: "Text only." },
+  font: { type: "string", description: "Text only: a built-in font (Multilanguage, Sans, Serif, Script, Monospace, Rounded, Stencil), or a font of one's own by its id (custom:...) or its name, as layerling_list_fonts gives them." },
   textCurved: { type: "boolean", description: "Text only: true bends the line along a circle. Width and depth then follow radius and letter size." },
   textRadius: { type: "number", description: "Curved text only: radius of the circle the baseline follows, in mm (5 to 500)." },
   textSize: { type: "number", description: "Curved text only: letter size in mm. Defaults to the size the straight text had." },
@@ -160,6 +212,11 @@ export const tools = [
   {
     name: "layerling_list_editors",
     description: "List Layerling editor tabs that are currently open and heartbeating, including editorNumber and projectName.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "layerling_open_editor",
+    description: "Open a new Layerling editor tab in the user's default browser and wait (up to 45 s) until it has connected; returns it with its editorNumber. Only for a Layerling on this computer - for a copy on a NAS or server the browser is somewhere else and the user opens the editor. The other tools open an editor themselves when none is open (unless LAYERLING_MCP_OPEN_EDITOR=0 is set for the MCP server), so call this only to get another tab, for example for a second design.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -204,7 +261,7 @@ export const tools = [
   },
   {
     name: "layerling_create_shape",
-    description: "Create any of Layerling's shapes: boxes, cylinders, slots, polygons, spheres, cones, pyramids, wedges, roofs, tori, tubes, stars, hearts, crescents, honeycomb grids, print-in-place hinges, knurled grips, raised text, threads (rod, screw, nut, tapped hole), springs, gears, or a simple extruded sketch. Width, depth and height default to what the editor uses for that shape; everything a shape has beyond its size is optional and falls back to the same defaults as a shape placed by hand. With a workplane set on a face (layerling_set_workplane), the shape stands on that face and x and z count on it (0, 0 is where the workplane sits) - unless elevation or a rotation is given, which mean the base plate.",
+    description: "Create any of Layerling's shapes: boxes, cylinders, slots, polygons, spheres, cones, pyramids, wedges, roofs, tori, tubes, stars, hearts, crescents, print-in-place hinges, Gridfinity bins and baseplates, knurled grips, raised text, threads (rod, screw, nut, tapped hole), springs, gears, or a simple extruded sketch. Width, depth and height default to what the editor uses for that shape; everything a shape has beyond its size is optional and falls back to the same defaults as a shape placed by hand. With a workplane set on a face (layerling_set_workplane), the shape stands on that face and x and z count on it (0, 0 is where the workplane sits) - unless elevation or a rotation is given, which mean the base plate.",
     inputSchema: {
       ...editorTargetSchema,
       required: ["kind"],
@@ -225,15 +282,16 @@ export const tools = [
         rotationZ: { type: "number" },
         stroke: {
           type: "object",
-          description: "Only for kind sketch: build the sketch's outline as a frame of this width instead of a filled area, as the editor's Stroke does. align says where the wall lies against the outline (center, inside or outside), join how corners are filled (miter, round or bevel), cap the ends of an open line (flat, square or round).",
+          description: "For kind sketch and kind text: build the outline as a frame of this width instead of the filled area, as the editor's fill modes do. align says where the wall lies against the outline (center, inside or outside), or grow keeps the area and widens it by the width all round (a base layer under a text or logo for a multicolour print); join how corners are filled (miter, round or bevel), cap the ends of an open line (flat, square or round). On a text the box grows with an outside, centred or grow stroke; the letters keep their size.",
           properties: {
             width: { type: "number" },
-            align: { type: "string", enum: ["center", "inside", "outside"] },
+            align: { type: "string", enum: ["center", "inside", "outside", "grow", "shrink"] },
             join: { type: "string", enum: ["miter", "round", "bevel"] },
             cap: { type: "string", enum: ["flat", "square", "round"] },
           },
           required: ["width"],
         },
+        silhouette: { type: "boolean", description: "For kind sketch and kind text: leave out every outline inside another - holes, and islands in them; on a text the counters of O, A and e - so only the outermost outlines count, as Tinkercad's Silhouette." },
         ...shapeSettingSchema,
         ...threadSizeSetting,
       },
@@ -241,7 +299,7 @@ export const tools = [
   },
   {
     name: "layerling_import_file",
-    description: "Import a file the way the editor's import window does: STL, OBJ, 3MF, STEP, SVG or a ZIP holding them. A coloured OBJ - vertex colours as layerling writes them, or materials with their .mtl (pass it as mtl, or inside the ZIP, as Tinkercad delivers it) - comes in as one body per colour, each in its place; so does a coloured 3MF (its own colours, or the filament of each part in a Bambu Studio, OrcaSlicer or PrusaSlicer project), and a 3MF with several objects comes in as one body per object. Slicer modifiers, negative volumes and support blockers are left out. Give the content as text (OBJ, SVG, ASCII STL, STEP) or as base64 (binary STL, 3MF, ZIP). Returns the imported bodies with id, name, colour, size and position.",
+    description: "Import a file the way the editor's import window does: STL, OBJ, 3MF, STEP, SVG or a ZIP holding them. A coloured OBJ - vertex colours as layerling writes them, or materials with their .mtl (pass it as mtl, or inside the ZIP, as Tinkercad delivers it) - comes in as one body per colour, each in its place; so does a coloured 3MF (its own colours, or the filament of each part in a Bambu Studio, OrcaSlicer or PrusaSlicer project), and a 3MF with several objects comes in as one body per object. Slicer modifiers, negative volumes and support blockers are left out. Give the content as text (OBJ, SVG, ASCII STL, STEP) or as base64 (binary STL, 3MF, ZIP). Returns the imported bodies with id, name, colour, size and position. An SVG comes in as an extruded sketch body, reading from above as in the drawing; set its fill (stroke outside or inside, silhouette) with layerling_update_object.",
     inputSchema: {
       ...editorTargetSchema,
       required: ["fileName"],
@@ -251,8 +309,29 @@ export const tools = [
         text: { type: "string", description: "The file content as text. Give text or base64, not both." },
         base64: { type: "string", description: "The file content as base64, for binary files." },
         mtl: { type: "string", description: "The .mtl material file of an OBJ, as text, for its colours." },
+        svgWidth: { type: "number", description: "SVG and pictures (PNG, JPG): bring the drawing in at this width in millimetres, scaled from its own size, as the width field of the import window does. Left out, it comes in at its own size." },
+        keepPagePosition: { type: "boolean", description: "SVG only: keep the drawing's place on its page (its viewBox) instead of centring it on itself, so that several files exported from one page - the layers of one document - line up when imported one after the other. Default false; a drawing that states no page is centred anyway." },
       },
     },
+  },
+  {
+    name: "layerling_add_font",
+    description: "Add a font of one's own for the text shape, as the editor's \"Your own fonts\" window does: a TrueType (.ttf), OpenType (.otf) or WOFF (.woff) file as base64. WOFF2 and font collections (.ttc) are refused. The font is kept in this browser, and a design keeps only the outlines of the letters its texts use. Returns its id (\"custom:...\") and name; pass either as `font` to layerling_create_shape or layerling_update_object. With `useOnSelection` true it goes onto the selected texts at once. Installed fonts of the computer can only be picked by hand in the editor (Chrome and Edge).",
+    inputSchema: {
+      ...editorTargetSchema,
+      required: ["fileName", "base64"],
+      properties: {
+        ...editorTargetSchema.properties,
+        fileName: { type: "string", description: "The font file's name, e.g. MyFont-Bold.ttf - its name is the fallback when the font names none." },
+        base64: { type: "string", description: "The font file as base64." },
+        useOnSelection: { type: "boolean", description: "Put the font on the selected texts straight away." },
+      },
+    },
+  },
+  {
+    name: "layerling_list_fonts",
+    description: "List the fonts a text can use: the built-in ones by name, and the fonts of one's own with their id, name, whether this browser keeps the whole font (`stored`) or only the letters an open design brought along.",
+    inputSchema: { ...editorTargetSchema },
   },
   {
     name: "layerling_import_mesh",
@@ -287,6 +366,7 @@ export const tools = [
         name: { type: "string" },
         color: { type: "string" },
         hole: { type: "boolean" },
+        makeEllipse: { type: "boolean", description: "Cylinder only: make it an ellipse - the same body, but width and depth can then differ (a cylinder always stays round). Not for a cylinder with an edge treatment or a wall, or a turned, imported or grouped one. Pass width and depth in the same call to set them." },
         transparent: { type: "boolean" },
         multicolor: { type: "boolean", description: "Groups only: show every part in its own colour (Tinkercad's Multicolor) instead of the group colour." },
         rotationPivot: {
@@ -302,6 +382,38 @@ export const tools = [
         },
         locked: { type: "boolean" },
         hidden: { type: "boolean" },
+        stroke: {
+          anyOf: [
+            {
+              type: "object",
+              properties: {
+                width: { type: "number" },
+                align: { type: "string", enum: ["center", "inside", "outside", "grow", "shrink"] },
+                join: { type: "string", enum: ["miter", "round", "bevel"] },
+                cap: { type: "string", enum: ["flat", "square", "round"] },
+              },
+            },
+            { type: "null" },
+          ],
+          description: "Extruded sketch bodies (an imported SVG among them) and texts: how the body is filled. An object builds the outline as a frame - align outside is Tinkercad's outer line, inside its inner line, center on the line - or with align grow keeps the area and widens it by width all round; width in mm; join miter (sharp), round or bevel; values left out keep the current ones. null makes it a filled area again. A sketch body is built again from its sketch, where it stands; a text keeps its letters and its box grows by the stroke's reach (outside and grow by width, center by half).",
+        },
+        silhouette: { type: "boolean", description: "Extruded sketch bodies and texts: true leaves out every outline inside another - holes, and islands in them; on a text the counters of its letters - false brings them back. With an outside stroke this makes a cookie cutter from one SVG; with grow, a base layer under a text." },
+        stretch: { type: "boolean", description: "Straight text only: true stretches the letters to fill the whole box in both directions, so a capital can be made lower or narrower as in Tinkercad; false (the default) fits them into the box with their proportions kept, centred. Set the box with width and depth." },
+        spacing: { type: "number", minimum: -50, maximum: 300, description: "Text only: the space between the letters on top of the font's own, in per cent of the letter size - 0 as the font has it, above it wider, below it tighter (down to -50), up to 300. Straight and curved text; the letters keep their size and the box follows. Not applied to Arabic and Hebrew, whose letters join up." },
+        letterEdge: {
+          anyOf: [
+            { type: "null" },
+            {
+              type: "object",
+              properties: {
+                kind: { type: "string", enum: ["round", "chamfer"] },
+                size: { type: "number", description: "How wide and high the edge is, in mm (0.05 to 5, at most the text's height)." },
+              },
+              required: ["kind", "size"],
+            },
+          ],
+          description: "Text only: the top edge of the letters rounded or chamfered, as the top layer of a name tag is finished. null takes it off. Built from the outline stepped inwards, so it works for every font and word; the edge tool takes such a text as a mesh.",
+        },
         x: { type: "number" },
         z: { type: "number" },
         elevation: { type: "number" },
@@ -319,7 +431,7 @@ export const tools = [
   },
   {
     name: "layerling_align_objects",
-    description: "Align two or more Layerling objects using the same alignment logic as the editor Alignment button.",
+    description: "Align two or more Layerling objects using the same alignment logic as the editor Alignment button. On the plate the axes are the world's; with a workplane set on a face (layerling_set_workplane) the objects are measured and moved along that plane's axes instead - x along the face, y out of it, z across - so a part turned 45° lines up with its own edges.",
     inputSchema: {
       ...editorTargetSchema,
       required: ["axis", "target"],
@@ -327,7 +439,7 @@ export const tools = [
         ...editorTargetSchema.properties,
         ids: { type: "array", items: { type: "string" }, description: "Object ids to align. If omitted, uses the current selection." },
         anchorId: { type: "string", description: "Optional object id to keep fixed as the alignment reference." },
-        axis: { type: "string", enum: ["x", "y", "z"], description: "x=left/right, z=front/back, y=bottom/top." },
+        axis: { type: "string", enum: ["x", "y", "z"], description: "x=left/right, z=front/back, y=bottom/top - or along the set workplane's x, z and normal." },
         target: { type: "string", enum: ["min", "center", "max"], description: "Which side/center to align." },
       },
     },
@@ -357,6 +469,86 @@ export const tools = [
         face: { type: "string", enum: ["bottom", "top", "left", "right", "front", "back"], description: "Side of the object's own box that should end up on the plate, taken in the object's current turn." },
         normal: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Outward normal [x, y, z] of the face to put down, in world coordinates (y is up). Wins over face." },
         referenceId: { type: "string", description: "With several ids: whose face is meant. Defaults to the first id." },
+      },
+    },
+  },
+  {
+    name: "layerling_place_on_face",
+    description: "Set objects down on a face of another object, as the editor's C key (Tinkercad's Cruise) does: their underside - the bottom of the first object as it stands - turns onto the face, sloped faces included, lined up with it the way a new shape dropped there would be (keeping its own turn about its up axis), and the middle of that underside lands on the point. Name the target object and its face as a side of its own box (snaps to the nearest real face; the point is then the middle of the target brought straight onto that face), or give point and normal yourself. Several objects move together and keep their spacing. One undo step.",
+    inputSchema: {
+      ...editorTargetSchema,
+      properties: {
+        ...editorTargetSchema.properties,
+        ids: { type: "array", items: { type: "string" }, description: "Object ids to set down. If omitted, uses the current selection." },
+        targetId: { type: "string", description: "The object whose face they go on." },
+        targetFace: { type: "string", enum: ["bottom", "top", "left", "right", "front", "back"], description: "Side of the target's own box, taken in its current turn (default top)." },
+        point: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Where the underside's middle lands, [x, y, z] in world coordinates (y up). With normal, wins over targetId." },
+        normal: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Outward normal [x, y, z] of the face at point, in world coordinates." },
+      },
+    },
+  },
+  {
+    name: "layerling_sweep_sketch",
+    description: "Pull a cross-section along a path as one exact body, like the editor's Sweep sketch (#400): a cable channel that turns a corner, a conduit, a guard round a belt, a ring round a hexagon. The path is a list of points in the sketch plane, [x, z] in mm on the workplane (z runs towards the front), joined by straight lines; closed joins the last point to the first and makes a ring. The section is a rectangle (width across the path, height up) or a circle (width is the diameter), solid or hollow with a wall thickness. It is drawn at the first point and seen looking along the path, so it starts there. The body stands on the plane with the lowest point of the section, a corner of the path is a mitre, and the result is an exact body: fillet, chamfer and the STEP export work on it. Returns the new object.",
+    inputSchema: {
+      ...editorTargetSchema,
+      required: ["path", "section"],
+      properties: {
+        ...editorTargetSchema.properties,
+        path: { type: "array", items: { anyOf: [{ type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, { type: "object", properties: { x: { type: "number" }, z: { type: "number" } } }] }, minItems: 2, description: "The points of the path, [x, z] or { x, z }, in mm." },
+        closed: { type: "boolean", description: "Join the last point to the first: a ring." },
+        section: {
+          type: "object",
+          description: "The cross-section.",
+          properties: {
+            kind: { type: "string", enum: ["rectangle", "circle"] },
+            width: { type: "number", description: "Across the path in mm; the diameter of a circle." },
+            height: { type: "number", description: "Up on the body in mm (rectangle only, default the width)." },
+            wall: { type: "number", description: "A wall thickness in mm makes the section hollow." },
+          },
+          required: ["kind", "width"],
+        },
+        name: { type: "string" },
+        color: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "layerling_perforate_face",
+    description: "Cut a pattern of holes into a flat face of a solid body - the editor's Hole pattern tool (vents, speaker grilles, baskets). The holes are ordinary hole shapes standing on the face and grouped with the body (nothing is baked: ungroup frees them again). Name the body and a side of its own box (targetFace, snapped to the nearest real face; the whole flat face around its middle is used) or give point and normal on the face yourself. Only holes that lie wholly inside the face, at least margin away from its edge, are made. form: round (size = diameter), square (size = side), rectangle and slot (size = width, height = height), hexagon (size = diameter across the corners). spacing is centre to centre; staggered shifts every second row by half a spacing and packs the rows so each hole has neighbours one spacing away. Without depth the holes go through the whole body. A curved face is refused. One undo step.",
+    inputSchema: {
+      ...editorTargetSchema,
+      properties: {
+        ...editorTargetSchema.properties,
+        targetId: { type: "string", description: "The body to perforate. If omitted, the one selected object (id also works)." },
+        targetFace: { type: "string", enum: ["bottom", "top", "left", "right", "front", "back"], description: "Side of the body's own box, taken in its current turn (default top)." },
+        point: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "A point on the face, [x, y, z] in world coordinates (y up). With normal, wins over targetFace." },
+        normal: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Outward normal [x, y, z] of the face at point, in world coordinates." },
+        form: { type: "string", enum: ["round", "square", "rectangle", "hexagon", "slot"], description: "Shape of the holes (default hexagon)." },
+        size: { type: "number", minimum: 0.5, maximum: 200, description: "Diameter, side or width of a hole in millimetres (default 6)." },
+        height: { type: "number", minimum: 0.5, maximum: 200, description: "Height of a rectangle or slot in millimetres (default: size)." },
+        spacing: { type: "number", minimum: 0.5, maximum: 400, description: "Centre to centre in millimetres (default 9); raised to just over the hole size if smaller." },
+        arrangement: { type: "string", enum: ["grid", "staggered"], description: "grid (rows and columns) or staggered (default)." },
+        margin: { type: "number", minimum: 0, maximum: 100, description: "Clear distance between the holes and the face's edge in millimetres (default 4)." },
+        depth: { type: "number", minimum: 0.1, description: "Depth of the holes in millimetres. Omit to go through the whole body." },
+      },
+    },
+  },
+  {
+    name: "layerling_push_face",
+    description: "Push a flat face of a solid body out or cut a pocket into it - the editor's Face tool. out adds a body standing on the face, in cuts a pocket reaching depth into it; inset keeps the new outline that far inside the face's edge (0 takes the whole face, so a wall gets thicker) and openings in the face grow by it; radius rounds every corner of the outline, the inner ones too, and closes a gap narrower than twice the radius. The new part is an ordinary sketch body grouped with the body (nothing is baked: Edit group and Edit sketch reach it). On the top or the bottom of a plain sketch body (one area, not grouped, mirrored, tapered, twisted or leaning, without a stroke, key ring or edge treatment) it keeps that body's own outline, exact where the CAD kernel can set it in, and keeps the inset when resized; on any other face, and on every face of an imported mesh, it follows the face's triangles. A pocket goes no deeper than the body behind the face. Name the body and a side of its own box (targetFace, snapped to the nearest real face) or give point and normal on the face yourself. A curved face is refused. One undo step.",
+    inputSchema: {
+      ...editorTargetSchema,
+      properties: {
+        ...editorTargetSchema.properties,
+        targetId: { type: "string", description: "The body whose face to push. If omitted, the one selected object (id also works)." },
+        targetFace: { type: "string", enum: ["bottom", "top", "left", "right", "front", "back"], description: "Side of the body's own box, taken in its current turn (default top)." },
+        point: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "A point on the face, [x, y, z] in world coordinates (y up). With normal, wins over targetFace." },
+        normal: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Outward normal [x, y, z] of the face at point, in world coordinates." },
+        direction: { type: "string", enum: ["out", "in"], description: "out adds material on the face (default), in cuts a pocket into it." },
+        inset: { type: "number", minimum: 0, maximum: 50, description: "How far the outline stays inside the face's edge, in millimetres (default 0)." },
+        radius: { type: "number", minimum: 0, maximum: 30, description: "Corner radius of the outline in millimetres (default 0)." },
+        depth: { type: "number", minimum: 0.2, maximum: 100, description: "How far the new part stands out, or the pocket reaches in, in millimetres (default 2)." },
       },
     },
   },
@@ -488,7 +680,7 @@ export const tools = [
   },
   {
     name: "layerling_save_custom_shape",
-    description: "Keep bodies as a custom shape, as the shape library's \"Save selection\" does, to insert them into any design later. Several bodies become one shape and come back together. The shape is kept centred, standing on the plate. Where the shared server store is on, it goes to the server's \"Custom shapes\" folder unless location says \"browser\"; otherwise it stays in this browser. Returns the new shape's id, name and location.",
+    description: "Keep bodies as a custom shape, as the shape library's \"Save selection\" does, to insert them into any design later. Several bodies become one shape and come back together. The shape is kept centred, standing on the plate. Where the shared server store is on, it goes to the server's \"Custom shapes\" folder unless location says \"browser\"; otherwise it stays in this browser. Returns the new shape's id, name, location and folder.",
     inputSchema: {
       ...editorTargetSchema,
       properties: {
@@ -496,12 +688,13 @@ export const tools = [
         ids: { type: "array", items: { type: "string" }, description: "The bodies to keep; defaults to the selection." },
         name: { type: "string", description: "Name shown in the library; defaults to the body's name. On the server it is also the file name, so it must not be taken yet." },
         location: { type: "string", enum: ["server", "browser"], description: "Where to keep it. Default: the server when there is one, else the browser." },
+        folder: { type: "string", description: "Folder path to put it in, on that side (browser or server), with / between levels, e.g. \"Brackets/M3\"; at most three levels. Missing folders on the way are made. Default: no folder, the top of the list." },
       },
     },
   },
   {
     name: "layerling_list_custom_shapes",
-    description: "List the custom shapes: those on the server (ids start with \"server:\") and those in this browser, with name, location and size. serverAvailable says whether this installation has the shared store.",
+    description: "List the custom shapes: those on the server (ids start with \"server:\") and those in this browser, with name, location, folder path (\"Brackets/M3\", null for none) and size, plus the folder paths on each side (folders go three levels deep). serverAvailable says whether this installation has the shared store.",
     inputSchema: editorTargetSchema,
   },
   {
@@ -560,6 +753,31 @@ export const tools = [
     },
   },
   {
+    name: "layerling_list_faces",
+    description: "List the faces of one object's exact body, for layerling_delete_faces: each with its id, its kind (plane, cylinder, cone, sphere, torus, bspline, ...), its area in square millimetres, its middle and, for a flat face, its outward normal, in world coordinates (y up). Only for exact bodies, STEP imports and layerling's shapes; whatever layerling keeps as a mesh (an imported STL, OBJ or 3MF, a split, wrapped or simplified body, a very detailed shape such as a long text) has no exact faces.",
+    inputSchema: {
+      ...editorTargetSchema,
+      required: ["id"],
+      properties: {
+        ...editorTargetSchema.properties,
+        id: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "layerling_delete_faces",
+    description: "Delete faces of an exact body, as the editor's Delete face tool does: the faces around them grow until they close the gap, so a fillet, a hole, a boss or a step is gone and the body stays exact (fillet, chamfer and STEP export still work on it). Give every face of the feature, with ids from layerling_list_faces - the four faces of a box's rounded top edges, the wall of a hole, the side and top of a boss. When the faces around them cannot close the gap, nothing changes and the answer says so. Deleting only the floor of a pocket makes it a hole straight through. One undo step; undone like an edge treatment.",
+    inputSchema: {
+      ...editorTargetSchema,
+      required: ["id", "faceIds"],
+      properties: {
+        ...editorTargetSchema.properties,
+        id: { type: "string" },
+        faceIds: { type: "array", items: { type: "integer" }, description: "Face ids from layerling_list_faces." },
+      },
+    },
+  },
+  {
     name: "layerling_hollow_object",
     description: "Hollow a solid into walls of equal thickness, like a box, cup or case. The walls grow inward, so the outside keeps its size. `openings` chooses which flat sides stay open, measured against the world's axes: a list of any of top, bottom, front (+z), back (-z), left (-x) and right (+x) - for example [\"front\"] for a drawer slot - or one of the names top (default), bottom, top-bottom, or none for a sealed cavity. A side asked for in a list must have a flat face at the very edge of the body on that side. `edges` sets how the inner walls meet where the body has a step or opening: round (default, radius = wall thickness) or sharp. Can be undone like an edge treatment. Resizing the body later hollows it again at the new size a moment afterwards, so the walls keep their thickness.",
     inputSchema: {
@@ -606,18 +824,18 @@ export const tools = [
   },
   {
     name: "layerling_apply_edge_treatment",
-    description: "Apply chamfer or fillet to specific edge ids returned by layerling_list_edges, to \"all\" sharp edges, or to the \"top\" edges (every edge along the body's highest level, such as the rim of a cookie cutter), as the editor's Top edges button picks them.",
+    description: "Apply chamfer, chamfillet or fillet to specific edge ids returned by layerling_list_edges, to \"all\" sharp edges, to the \"top\" edges (every edge along the body's highest level, such as the rim of a cookie cutter), to the \"bottom\" edges (every edge along its lowest level, such as the foot of a part), or to the \"vertical\" edges (every edge that stands straight up, such as the corners of a box), as the editor's Top edges, Bottom edges and Vertical edges buttons pick them. A chamfillet is the printable foot: a chamfer at the plate (chamferAngle 15 to 75, default 45) that blends tangentially into a fillet toward the wall, so the foot needs no support and ends soft; amount is the height it takes up, and it is mostly used with \"bottom\".",
     inputSchema: {
       ...editorTargetSchema,
       required: ["id", "kind", "edgeIds", "amount"],
       properties: {
         ...editorTargetSchema.properties,
         id: { type: "string" },
-        kind: { type: "string", enum: ["chamfer", "fillet"] },
+        kind: { type: "string", enum: ["chamfer", "chamfillet", "fillet"] },
         edgeIds: {
           anyOf: [
             { type: "array", items: { type: "number" } },
-            { type: "string", enum: ["all", "top"] },
+            { type: "string", enum: ["all", "top", "bottom", "vertical"] },
           ],
         },
         allEdges: { type: "boolean" },
@@ -647,8 +865,124 @@ export const tools = [
     },
   },
   {
+    name: "layerling_layer_text",
+    description: "Layered text for a multicolour print (#215): one text as a stack of bodies - the letters on top, under them the same letters a little wider in another colour, at the bottom a plate wider still, usually as a silhouette without the holes in the letters. Every layer is an ordinary text with a 'Wider' fill (so each has its own colour, height and edge treatments) and the stack is a bundle flagged as layered text, whose properties panel edits words, font and layers together. Pass the id of a text (it is replaced by the stack) or of such a bundle (it is built again); layers top to bottom, each with grow (mm wider than the letters, 0 for the letters), height, color and silhouette. Left out, the layers stay as they are, or a new stack takes the classic three: white letters, a red rim 1.5 mm wider, a dark plate 3 mm wider without holes. A layer may take join (round, bevel or miter): how it goes round the corners of the letters; left out it is round, as before. keyring { side, diameter } gives the bottom layer a tab with a round end and a key ring hole on the left, right or top, cut through every layer it reaches; the tab is the hole plus a 1.75 mm wall either side wide (6.5 mm for 3 mm) and the hole's edge 2 mm beyond the bottom layer's outline, so it sticks out 6.75 mm; it follows the words and the font, true puts a 3 mm hole on the left, false takes it off, and left out it stays as it is. With names, one stack per name is made instead, laid out in rows under the first, each as its own object - a list of name tags in one go.",
+    inputSchema: {
+      ...editorTargetSchema,
+      properties: {
+        ...editorTargetSchema.properties,
+        id: { type: "string", description: "A text, or a layered-text bundle to build again." },
+        text: { type: "string", description: "New words for every layer." },
+        font: { type: "string", description: "New font for every layer: a built-in name or a font of one's own by name or id." },
+        layers: {
+          type: "array",
+          maxItems: 6,
+          description: "The layers top to bottom.",
+          items: {
+            type: "object",
+            properties: {
+              grow: { type: "number", description: "How much wider than the letters, in mm all round. 0 is the letters themselves." },
+              height: { type: "number", description: "The layer's height in mm." },
+              color: { type: "string", description: "Hex colour such as #d41721." },
+              silhouette: { type: "boolean", description: "Without the holes in the letters - for the base plate." },
+              join: { type: "string", enum: ["round", "bevel", "miter"], description: "How a wider layer goes round the corners of the letters: round (default), bevel or miter (sharp)." },
+              edge: {
+                type: "object",
+                description: "The top edge of this layer's letters rounded or chamfered, as the card's Letter edge row does for the top layer.",
+                properties: {
+                  kind: { type: "string", enum: ["round", "chamfer"] },
+                  size: { type: "number", description: "How wide and high the edge is, in mm (0.05 to 5)." },
+                },
+                required: ["kind", "size"],
+              },
+            },
+          },
+        },
+        keyring: {
+          description: "A key ring hole: { side, diameter } puts it on (a tab with a round end on the bottom layer, the hole through every layer it reaches), true puts a 3 mm hole on the left, false takes it off. Left out, it stays as it is. A side other than left, right or top, or a diameter outside 1 to 20 mm, is refused.",
+          anyOf: [
+            {
+              type: "object",
+              properties: {
+                side: { type: "string", enum: ["left", "right", "top"], description: "Where the ear sits, seen from above (default left)." },
+                diameter: { type: "number", minimum: 1, maximum: 20, description: "The hole's diameter in mm (default 3); the tab grows with it." },
+              },
+            },
+            { type: "boolean" },
+          ],
+        },
+        names: { type: "array", items: { type: "string" }, maxItems: 100, description: "One tag per name, laid out in rows under the first; the text of each stack is its name." },
+        gap: { type: "number", description: "Space between the tags of a list in mm (default 5)." },
+      },
+      required: ["id"],
+    },
+  },
+  {
+    name: "layerling_layer_icon",
+    description: "An SVG icon as a layered tag for a multicolour print, like the editor's Icon tag (the shape library) and its card: the icon on top, under it the same outline a little wider in another colour, at the bottom a plate without holes - one bundle of extruded sketch bodies, each with its own colour and height. Two ways in. `svg` (the text of an SVG file) makes a new icon tag standing on the middle of the plate, named after `name`; the drawing is checked as the import checks it and refused when the kernel would build it differently. `id` of an extruded sketch body (an imported SVG, say) turns that body into an icon tag, or of an icon tag builds it again with a new width or new layers; the place and the turn stay. `width` is how wide the icon on top is, seen from above, in mm (2 to 250; 30 for a new tag, the current width otherwise). `layers` are the layers top to bottom as for layerling_layer_text - grow, height, color, silhouette, join - without the letter edge; left out, a new tag gets the name tag's start layers (the icon, a 1.5 mm rim, a 3 mm plate without holes) and an existing one keeps its own. `keyring` puts a key ring hole on the tag as on a name tag (a tab with a round end on the bottom layer, the hole through every layer, beyond the icon on the side chosen). `count` (1 to 100) lays that many copies out on the middle of the plate 5 mm apart, the first being the tag itself - for small logos one prints a full plate. One undo step. The result returns the tag(s) and the layers.",
+    inputSchema: {
+      ...editorTargetSchema,
+      properties: {
+        ...editorTargetSchema.properties,
+        svg: { type: "string", description: "The text of an SVG file: makes a new icon tag." },
+        name: { type: "string", description: "With svg: the tag's name (the file's name, without .svg)." },
+        id: { type: "string", description: "An extruded sketch body, or an icon tag to build again." },
+        width: { type: "number", minimum: 2, maximum: 250, description: "How wide the icon on top is, in mm." },
+        layers: {
+          type: "array",
+          maxItems: 6,
+          description: "The layers top to bottom.",
+          items: {
+            type: "object",
+            properties: {
+              grow: { type: "number", description: "How much wider than the icon, in mm all round. 0 is the icon itself." },
+              height: { type: "number", description: "The layer's height in mm." },
+              color: { type: "string", description: "Hex colour such as #d41721." },
+              silhouette: { type: "boolean", description: "Without the holes of the icon - for the base plate." },
+              join: { type: "string", enum: ["round", "bevel", "miter"], description: "How a wider layer goes round the corners of the icon: round (default), bevel or miter (sharp)." },
+            },
+          },
+        },
+        keyring: {
+          description: "A key ring hole: { side, diameter } puts it on (a tab with a round end on the bottom layer, the hole through every layer, beyond the icon), true puts a 3 mm hole on the left, false takes it off. Left out, it stays as it is. A side other than left, right or top, or a diameter outside 1 to 20 mm, is refused.",
+          anyOf: [
+            {
+              type: "object",
+              properties: {
+                side: { type: "string", enum: ["left", "right", "top"], description: "Where the ear sits, seen from above (default left)." },
+                diameter: { type: "number", minimum: 1, maximum: 20, description: "The hole's diameter in mm (default 3); the tab grows with it." },
+              },
+            },
+            { type: "boolean" },
+          ],
+        },
+        count: { type: "integer", minimum: 1, maximum: 100, description: "Copies of the tag on the plate (default 1)." },
+      },
+    },
+  },
+  {
+    name: "layerling_create_qr_code",
+    description: "A QR code as a body to print, like the editor's QR code (the shape library): `text` (a text or a web address, written as UTF-8) becomes the code's modules, merged into one outline without gaps between modules, and stands on the middle of the plate. `errorCorrection` L, M (default), Q or H: a higher level survives dirt and damage but needs more modules; the text must fit the level (L 2953, M 2331, Q 1663, H 1273 bytes). `width` is the whole code's width in mm (5 to 500, default 40), the quiet zone included on a plate. `style` \"code\" (default) builds the code alone as one sketch body, `height` mm high (default 4); \"raised\" a bundle of a white plate (`plateThickness`, default 3) and the dark code `height` mm on it (default 1) - two colours for a multicolour print; \"engraved\" the plate with the code cut `height` mm deep (default 1) as a group. `quietZone` (default true) gives a plate the four-module rim scanners need; the code alone has no rim of its own. `asHole` makes the result a hole, to group into another body and engrave the code there. The settings stay on the body (summary `qrCode`); layerling_update_object can move, turn and scale it like any body. A module under 0.8 mm is reported in `warning` - a rule of thumb for a 0.4 mm nozzle, not a guarantee. One undo step.",
+    inputSchema: {
+      ...editorTargetSchema,
+      properties: {
+        ...editorTargetSchema.properties,
+        text: { type: "string", description: "The text or web address the code holds." },
+        errorCorrection: { type: "string", enum: ["L", "M", "Q", "H"], description: "Error correction level (default M)." },
+        width: { type: "number", minimum: 5, maximum: 500, description: "The code's width in mm (default 40)." },
+        height: { type: "number", minimum: 0.2, maximum: 50, description: "The code's height, or on a plate its relief or engraving depth, in mm." },
+        quietZone: { type: "boolean", description: "A rim of four empty modules round the code on a plate (default true)." },
+        asHole: { type: "boolean", description: "Make the result a hole (default false)." },
+        style: { type: "string", enum: ["code", "raised", "engraved"], description: "The code alone (default), raised on a plate, or engraved into a plate." },
+        plateThickness: { type: "number", minimum: 0.2, maximum: 50, description: "The plate's thickness in mm for raised and engraved (default 3)." },
+        name: { type: "string", description: "The object's name (default \"QR code\")." },
+      },
+      required: ["text"],
+    },
+  },
+  {
     name: "layerling_measure_section",
-    description: "Measure on a cut through the design, like \"Measure\" in the editor's section view: wall thickness, a gap, a clearance. Both points snap to the outline of the cut (within snapRadius mm, default 1): first to the nearest wall, then the second one preferably square to its wall as seen from the first - give it a point near the opposite wall and it returns the true thickness. Points are in the editor's coordinates (x, z, elevation); the one along the axis is set to the plane. axis and offset work like layerling_export_section_svg and default to the section view or the middle of the design. Returns the snapped points with their snap kind (perpendicular, corner, outline or free), distance and deltaX, deltaZ, deltaElevation. The section view itself is left as it is.",
+    description: "Measure on a cut through the design, like \"Measure\" in the editor's section view: wall thickness, a gap, a clearance. Both points snap to the outline of the cut (within snapRadius mm, default 1): first to the nearest wall, then the second one preferably square to its wall as seen from the first - give it a point near the opposite wall and it returns the true thickness. Points are in the editor's coordinates (x, z, elevation); the one along the axis is set to the plane. axis and offset work like layerling_export_section_svg and default to the section view or the middle of the design. Round outlines (a hole, a cylinder) also snap: the centre of the circle; a second point near the spot across the centre from a first one on the circle lands exactly across, so the distance is the diameter; and with the centre as the first point the second lands on the circle, so the distance is the radius. Returns the snapped points with their snap kind (perpendicular, corner, outline, center, opposite or free), distance, circle (\"diameter\", \"radius\" or null) and deltaX, deltaZ, deltaElevation. The section view itself is left as it is.",
     inputSchema: {
       ...editorTargetSchema,
       properties: {
@@ -677,13 +1011,15 @@ export const tools = [
   },
   {
     name: "layerling_estimate_print",
-    description: "Estimate the material a print needs, like the Material box in the editor's export window: volume, weight and length of 1.75 mm filament, worked out as if printed solid (with walls and infill the slicer shows less, so this is the upper bound). Counts what an STL export would hold: visible solid bodies only, groups with their holes taken off, overlapping bodies counted once. Without ids it takes the selection, or the whole design when nothing is selected. Returns volumeMm3, volumeCm3, grams, filamentMeters, the material and its density, solids (bodies counted) and unionFailed (overlaps that could not be joined and so count twice).",
+    description: "Estimate the material a print needs, like the Material box in the editor's export window: volume, weight and length of 1.75 mm filament, for a solid body (the upper bound) and, in `estimate`, a rough guess with walls and infill as the export window shows it - default 2 walls and 15 % infill; the slicer's own settings decide the real number. Counts what an STL export would hold: visible solid bodies only, groups with their holes taken off, overlapping bodies counted once. Without ids it takes the selection, or the whole design when nothing is selected. Returns volumeMm3, volumeCm3, grams, filamentMeters (all for a solid body), estimate (infillPercent, walls, printedVolumeMm3, grams, filamentMeters with the infill), the material and its density, solids (bodies counted) and unionFailed (overlaps that could not be joined and so count twice).",
     inputSchema: {
       ...editorTargetSchema,
       properties: {
         ...editorTargetSchema.properties,
         ids: { type: "array", items: { type: "string" }, description: "Objects to weigh. Left out: the selection, or the whole design." },
         material: { type: "string", enum: ["pla", "petg", "abs", "asa", "tpu", "pa"], description: "Filament for the weight, default pla (1.24 g/cm3); pa is nylon." },
+        infillPercent: { type: "number", minimum: 0, maximum: 100, description: "Infill for `estimate`, in percent. Default 15." },
+        walls: { type: "integer", minimum: 1, maximum: 6, description: "Number of walls (lines) for `estimate`. Default 2." },
       },
     },
   },
@@ -757,13 +1093,38 @@ export const tools = [
   },
   {
     name: "layerling_set_history_view",
-    description: "Look back at an earlier state of the project, like the editor's History view: the workplane shows that state while the real design stays untouched. Give `index` (0 is the oldest state, the last one is the current design) to open the view at that state or move it, `open: false` to close it, or no settings to read where it stands. While it is open, tools that change the design answer with an error - close it first; reading, `layerling_capture_image` (a picture of the shown state) and the section view still work. `layerling_read_scene` keeps describing the live design. Returns the state shown, how many there are and its bodies.",
+    description: "Look back at an earlier state of the project, like the editor's History view: the workplane shows that state while the real design stays untouched. Give `index` (0 is the oldest state, the last one is the current design) to open the view at that state or move it, `open: false` to close it, or no settings to read where it stands. While it is open, tools that change the design answer with an error - close it first; reading, `layerling_capture_image` (a picture of the shown state) and the section view still work. `layerling_read_scene` keeps describing the live design. Returns the state shown, how many there are and its bodies; a group lists its `parts` at every depth, whose ids `layerling_restore_from_history` takes.",
     inputSchema: {
       ...editorTargetSchema,
       properties: {
         ...editorTargetSchema.properties,
         open: { type: "boolean", description: "false closes the view; true (or an index) opens it." },
         index: { type: "number", description: "The state to show, 0 = oldest. Clamped to the existing states." },
+      },
+    },
+  },
+  {
+    name: "layerling_restore_from_history",
+    description: "Bring objects back from an earlier state of the history into the current design, as the History view's \"Bring into design\" button does: each comes in as a copy with new ids, exactly as it was in that state and at the spot it had there, and the copies end up selected. Each copy is named after the time of that state, such as \"Box (12:32)\" (the date too for a state of an earlier day), so it is easy to tell from the current version. A part inside a group can be brought back on its own - give its id from the `parts` that `layerling_set_history_view` lists for a group; it comes out where opening the group would put it, and the group itself stays untouched. It is one step: Undo takes it back. Closes the History view if it is open. Notes and reference points attached to the objects are not brought along. Returns the new objects.",
+    inputSchema: {
+      ...editorTargetSchema,
+      required: ["index", "ids"],
+      properties: {
+        ...editorTargetSchema.properties,
+        index: { type: "number", description: "The state to bring the objects back from, 0 = oldest, as layerling_set_history_view numbers them." },
+        ids: { type: "array", items: { type: "string" }, description: "Ids of objects in that state, at any depth inside groups." },
+      },
+    },
+  },
+  {
+    name: "layerling_clear_history",
+    description: "Delete every undo and redo step of the design for good, as the History view's \"Delete history\" button does: the design keeps its current state as its only one, so Undo has nothing to go back to, and a LYL file saved afterwards carries no history. It cannot be undone. Needs `confirm: true`, so it is never done by accident. Closes the History view if it is open. Returns how many steps were removed.",
+    inputSchema: {
+      ...editorTargetSchema,
+      required: ["confirm"],
+      properties: {
+        ...editorTargetSchema.properties,
+        confirm: { type: "boolean", description: "Must be true: every earlier state is deleted for good." },
       },
     },
   },
@@ -780,6 +1141,45 @@ export const tools = [
     },
   },
   {
+    name: "layerling_export_drawing",
+    description: "Make the editor's \"Drawing\" export: front, top and right-side views in first-angle layout on an ISO sheet at 1:1, with the overall size of each view, hidden edges and a table of the round bores that run parallel to a view axis (diameter and position from the lower-left corner of the view). Same bodies as the export: visible solids only, holes already taken off. ids limits it to those objects (loose holes still cut them); without ids it is the whole design. Returns sheet (\"ISO A3\" and so on, or \"custom\"), widthMm and heightMm of the sheet, views (id F, T or R, size, bore count), bores (id, view, diameterMm, xMm, yMm) and, by format, svg (the drawing as SVG text, the default) or pdfBase64 (the vector PDF, base64). Threads, depths, tolerances and bores at an angle are not dimensioned. Fails with a message when there is no visible solid or the design is too complex (over 100,000 triangles, 200 bores, 5,080 mm).",
+    inputSchema: {
+      ...editorTargetSchema,
+      properties: {
+        ...editorTargetSchema.properties,
+        ids: { type: "array", items: { type: "string" }, description: "Objects to draw. Defaults to the whole design." },
+        format: { type: "string", enum: ["svg", "pdf"], description: "svg returns the drawing as text, pdf as base64. Defaults to svg." },
+      },
+    },
+  },
+  {
+    name: "layerling_export_mesh",
+    description: "Make the file the editor's export window writes as STL, 3MF or OBJ, from the same bodies: visible solids only, loose holes already taken off, overlapping bodies merged into one (STL) or separated by colour (3MF and OBJ, where a group in Multicolor keeps its part colours), and the tiny loose pieces a cut leaves behind left out. ids limits it to those objects (holes still cut). The answer lists the file name, its size in bytes, the number of bodies and triangles, how many bodies were merged or failed to merge, and how many loose pieces were left out. With path the file is written to that place on this computer and the answer carries no content; without it the file comes back as base64. Neither the editor's dialogs nor a download is involved.",
+    inputSchema: {
+      ...editorTargetSchema,
+      properties: {
+        ...editorTargetSchema.properties,
+        format: { type: "string", enum: ["stl", "3mf", "obj"], description: "The file format. Defaults to stl." },
+        ids: { type: "array", items: { type: "string" }, description: "Objects to export. Defaults to the whole design." },
+        path: { type: "string", description: "Where to write the file, e.g. C:/print/part.stl. Directories are made as needed. Omit it to get the file as base64." },
+      },
+    },
+  },
+  {
+    name: "layerling_save_project",
+    description: "Save the whole editable design as a .lyl file, as the export window's Layerling project (.lyl) does: shapes, groups, sketches, CAD and imported assets, settings, notes and the undo history as chosen. The file is written at path on the computer where this MCP server runs, without any dialog. An existing file is only replaced with overwrite true; the file is written through a temporary one, so a failure leaves no half file. It does not change the file that Ctrl+S in the editor saves to. The answer gives the full path, the size in bytes and how many objects and history steps the file holds. In the History view it saves the state shown.",
+    inputSchema: {
+      ...editorTargetSchema,
+      properties: {
+        ...editorTargetSchema.properties,
+        path: { type: "string", description: "Where to write the file, e.g. C:/Projects/drawer/drawer-r01.lyl. A missing .lyl ending is added. Directories are made as needed." },
+        overwrite: { type: "boolean", description: "Replace a file that is already there. Defaults to false: the call fails and leaves the file alone." },
+        history: { description: "How much undo history goes into the file: a number of steps (0 for none) or \"all\". Defaults to the limit set under Workspace settings.", anyOf: [{ type: "number" }, { type: "string", enum: ["all"] }] },
+      },
+      required: ["path"],
+    },
+  },
+  {
     name: "layerling_set_workplane",
     description: "Set, reset or hide the workplane. A workplane on a face of a body makes new shapes land on that face (layerling_create_shape places onto it), and rotating turns about its normal - the editor's W and a click. id with face puts it on that side of the object's own box, snapped to the real face and centred on it; a face standing up keeps the sketch's up pointing up. flip: true turns it to face inwards. reset: true puts it back on the base plate. visible: false hides a face workplane without dropping it - it still applies, only the drawing goes, which gives a clear view or picture; visible: true shows it again. Setting a new workplane shows it again by itself. Call with no settings to read the state; layerling_read_scene reports it as workplane.",
     inputSchema: {
@@ -789,6 +1189,7 @@ export const tools = [
         id: { type: "string", description: "Object whose face takes the workplane." },
         face: { type: "string", enum: ["top", "bottom", "left", "right", "front", "back"], description: "Side of the object's own box, taken in its current turn. Defaults to top." },
         flip: { type: "boolean", description: "Let the workplane face into the object instead of out of it." },
+        onSection: { type: "boolean", description: "Put the workplane on the cut of the section view (layerling_section_view must have it switched on), facing out of the body that stays; a sketch started there shows the outline of the cut." },
         reset: { type: "boolean", description: "Put the workplane back on the base plate." },
         visible: { type: "boolean", description: "Show (true) or hide (false) a workplane set on a face." },
       },
@@ -796,12 +1197,12 @@ export const tools = [
   },
   {
     name: "layerling_capture_image",
-    description: "Capture a PNG image of the editor viewport from current/home/top/bottom/front/back/right/left view. By default it is the screen as the user sees it, handles and selection frame included. clean: true gives the picture the editor's export saves as \"PNG\": only the bodies, at twice the resolution, without handles, selection frames or guides; plate and transparent then choose whether the build plate shows and whether the background is left out.",
+    description: "Capture a PNG image of the editor viewport from current/home/top/bottom/front/back/right/left view, or from an edge or corner of the view cube by joining neighbouring faces with \"-\" (\"front-right\", \"top-front\", \"front-right-top\"). By default it is the screen as the user sees it, handles and selection frame included. clean: true gives the picture the editor's export saves as \"PNG\": only the bodies, at twice the resolution, without handles, selection frames or guides; plate and transparent then choose whether the build plate shows and whether the background is left out.",
     inputSchema: {
       ...editorTargetSchema,
       properties: {
         ...editorTargetSchema.properties,
-        face: { type: "string", enum: ["current", "home", "top", "bottom", "front", "back", "right", "left"] },
+        face: { type: "string", pattern: "^(current|home|(top|bottom|front|back|right|left)(-(top|bottom|front|back|right|left)){0,2})$", description: "current, home, a face, or two or three neighbouring faces joined with \"-\" for an edge or a corner view, like \"front-right-top\"." },
         clean: { type: "boolean", description: "Only the bodies, as the PNG export saves them. Implied by plate or transparent." },
         plate: { type: "boolean", description: "With clean: show the build plate and grid (default true)." },
         transparent: { type: "boolean", description: "With clean: leave the background out (default false)." },

@@ -1,48 +1,101 @@
-import type { SVGProps } from "react";
+import type { CSSProperties, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
+type SpriteRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
 
-function UtilityIcon({ className, children, ...props }: IconProps) {
-  return <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={["toolbar-vector-art-icon", className].filter(Boolean).join(" ")} {...props}>{children}</svg>;
+const toolbarSprite = "assets/editor/toolbar-sprite.svg?v=2";
+const vectorToolbarSprite = "assets/editor/vector-toolbar-icons.svg?v=1";
+
+// The drawn height of a sprite icon comes from --sprite-icon-size (35px unless
+// a stylesheet sets it), so the toolbar size setting can scale it from CSS.
+const spriteIconSize = "var(--sprite-icon-size, 35px)";
+
+function spriteLength(rect: SpriteRect) {
+  return (value: number) => `calc(${spriteIconSize} * ${value / rect.height})`;
+}
+
+function ToolbarSpriteIcon({ rect, className, style }: IconProps & { rect: SpriteRect }) {
+  const scaled = spriteLength(rect);
+
+  return (
+    <span
+      aria-hidden="true"
+      className={["toolbar-sprite-icon", className].filter(Boolean).join(" ")}
+      style={
+        {
+          "--sprite-x": scaled(-rect.x),
+          "--sprite-y": scaled(-rect.y),
+          "--sprite-width": scaled(260),
+          "--sprite-height": scaled(80),
+          width: scaled(rect.width),
+          height: spriteIconSize,
+          backgroundImage: `url(${toolbarSprite})`,
+          ...(style as CSSProperties),
+        } as CSSProperties
+      }
+    />
+  );
+}
+
+function VectorToolbarSpriteIcon({ rect, className, style }: IconProps & { rect: SpriteRect }) {
+  const scaled = spriteLength(rect);
+
+  return (
+    <span
+      aria-hidden="true"
+      className={["vector-toolbar-sprite-icon", className].filter(Boolean).join(" ")}
+      style={
+        {
+          "--vector-sprite-x": scaled(-rect.x),
+          "--vector-sprite-y": scaled(-rect.y),
+          "--vector-sprite-width": scaled(165),
+          "--vector-sprite-height": scaled(27),
+          width: scaled(rect.width),
+          height: spriteIconSize,
+          backgroundImage: `url(${vectorToolbarSprite})`,
+          ...(style as CSSProperties),
+        } as CSSProperties
+      }
+    />
+  );
 }
 
 export function ToolbarShapeAddIcon(props: IconProps) {
-  return <UtilityIcon {...props}>
-    <path d="M22 6 38 15 22 24 6 15Z" fill="currentColor" opacity="0.08" stroke="none" />
-    <path d="M6 15 22 6 38 15v13M6 15v19l16 9 7-4M6 15l16 9 16-9M22 24v19" />
-    <path d="M36 31v12M30 37h12" />
-  </UtilityIcon>;
+  return <VectorToolbarSpriteIcon rect={{ x: 104, y: 0, width: 29, height: 27 }} {...props} />;
 }
 
 export function ToolbarHideSelectedIcon(props: IconProps) {
-  return <UtilityIcon {...props}>
-    <path d="M7 7 41 41M19 12a20 20 0 0 1 5-1c12 0 19 13 19 13a36 36 0 0 1-7 8M29 36a20 20 0 0 1-5 1C12 37 5 24 5 24a36 36 0 0 1 7-8" />
-    <path d="M20 19a7 7 0 0 0 9 10M24 17a7 7 0 0 1 7 7" />
-  </UtilityIcon>;
+  return <VectorToolbarSpriteIcon rect={{ x: 138, y: 0, width: 27, height: 27 }} {...props} />;
 }
 
 export function ToolbarCaretDownIcon(props: IconProps) {
-  return <UtilityIcon {...props}><path d="m16 20 8 8 8-8" /></UtilityIcon>;
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true" {...props}>
+      <path d="m16 19 8 9 8-9z" fill="currentColor" />
+    </svg>
+  );
 }
 
 export function ToolbarIntersectionIcon(props: IconProps) {
-  return <UtilityIcon {...props}>
-    <circle cx="19" cy="24" r="13" />
-    <circle cx="29" cy="24" r="13" strokeDasharray="4 3" />
-    <path d="M24 11.99A13 13 0 0 1 24 36.01A13 13 0 0 1 24 11.99Z" fill="currentColor" opacity="0.25" stroke="none" />
-  </UtilityIcon>;
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true" {...props}>
+      <circle cx="19" cy="24" r="13" fill="none" stroke="currentColor" strokeWidth="2.4" />
+      <circle cx="29" cy="24" r="13" fill="none" stroke="currentColor" strokeWidth="2.4" strokeDasharray="4 3" />
+      <path d="M24 11.99A13 13 0 0 1 24 36.01A13 13 0 0 1 24 11.99Z" fill="currentColor" opacity="0.82" />
+    </svg>
+  );
 }
 
 export function ToolbarAlignIcon(props: IconProps) {
-  return <UtilityIcon {...props}>
-    <path d="M9 5v38" />
-    <rect x="15" y="9" width="25" height="11" rx="2" fill="currentColor" opacity="0.25" stroke="none" />
-    <rect x="15" y="27" width="16" height="11" rx="2" fill="currentColor" opacity="0.08" stroke="none" />
-    <path d="M15 9h25v11H15ZM15 27h16v11H15Z" />
-  </UtilityIcon>;
+  return <ToolbarSpriteIcon rect={{ x: 97.3, y: 46.7, width: 29.1, height: 32.5 }} {...props} />;
 }
 
-// Shared CAD tool artwork.
+// The drawn PNG set gave way to vectors so tool icons can take their group colour.
 export {
   SketchBoltCircleIcon,
   SketchEllipseIcon,
@@ -57,6 +110,7 @@ export {
   ToolbarFilletIcon,
   ToolbarHistoryIcon,
   ToolbarHollowIcon,
+  ToolbarDeleteFaceIcon,
   ToolbarSimplifyIcon,
   ToolbarBundleIcon,
   ToolbarGroupIcon,
@@ -67,6 +121,9 @@ export {
   ToolbarMirrorIcon,
   ToolbarRotationPivotIcon,
   ToolbarPatternIcon,
+  ToolbarHolePatternIcon,
+  ToolbarFaceToolIcon,
+  ToolbarConstructionLineIcon,
   ToolbarLayFlatIcon,
   ToolbarMateFacesIcon,
   ToolbarNoteIcon,

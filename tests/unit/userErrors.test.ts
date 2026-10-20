@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "@/lib/i18n";
-import { ERROR_RULES, localizedError } from "@/lib/userErrors";
+import { ERROR_RULES, localizedError, looksEnglish } from "@/lib/userErrors";
 import { MESSAGES_DE } from "@/lib/messages.de";
 import { MESSAGES_EN } from "@/lib/messages.en";
 
@@ -13,6 +13,26 @@ describe("error messages for people", () => {
     expect(localizedError("The chosen size does not leave a closed solid")).toBe(MESSAGES_DE["edge.errorNoSolidResult"]);
     expect(localizedError("SVG is too large. The maximum supported size is 5 MB")).toContain("5 MB");
     expect(localizedError("OBJ contains a degenerate face")).toBe(MESSAGES_DE["error.objBroken"]);
+  });
+
+  it("explains that the browser ran out of memory, in the person's language (#383)", () => {
+    for (const raw of ["Array buffer allocation failed", "RangeError: Invalid array length", "Out of memory"]) {
+      setLanguage("en");
+      expect(localizedError(raw)).toBe(MESSAGES_EN["error.outOfMemory"]);
+      setLanguage("de");
+      expect(localizedError(raw)).toBe(MESSAGES_DE["error.outOfMemory"]);
+    }
+  });
+
+  it("shows the refusals of the drawing export in German", () => {
+    setLanguage("de");
+    expect(localizedError("This drawing has more than 200 circular holes. Select a smaller part.")).toBe(MESSAGES_DE["error.drawingTooManyHoles"]);
+    expect(localizedError("The 1:1 drawing exceeds 5,080 mm. Select a smaller part.")).toBe(MESSAGES_DE["error.drawingTooLarge"]);
+    expect(localizedError("Drawing views support up to 400,000 triangles; these views have 523,411. Choose fewer or simpler objects.")).toBe(
+      MESSAGES_DE["error.drawingTooManyTriangles"].replace("{limit}", "400.000").replace("{count}", "523.411"),
+    );
+    expect(localizedError("This view has too many drawing edges. Choose fewer or simpler objects.")).toBe(MESSAGES_DE["error.drawingTooManyEdges"]);
+    expect(localizedError("This view has no solid geometry")).toBe(MESSAGES_DE["error.drawingNoGeometry"]);
   });
 
   it("translates the texts of the server routes, with the folder and setting kept", () => {
@@ -44,5 +64,24 @@ describe("error messages for people", () => {
       expect(MESSAGES_DE[rule.key], rule.key).toBeTruthy();
       expect(MESSAGES_EN[rule.key], rule.key).toBeTruthy();
     }
+  });
+});
+
+describe("a raw English text in a language without a word list of its own", () => {
+  it("reads plain English as English, and nothing else", () => {
+    expect(looksEnglish("The kernel could not build the body.")).toBe(true);
+    expect(looksEnglish("This file has no valid contours")).toBe(true);
+    expect(looksEnglish("Der Körper konnte nicht gebaut werden")).toBe(false);
+    expect(looksEnglish("Не удалось построить тело")).toBe(false);
+    expect(looksEnglish("Fehler")).toBe(false);
+    expect(looksEnglish("no")).toBe(false);
+  });
+
+  it("is left alone in English, and wrapped in German as before", () => {
+    setLanguage("en", false);
+    expect(localizedError("Something odd happened in the kernel")).toBe("Something odd happened in the kernel");
+    setLanguage("de", false);
+    expect(localizedError("Something odd happened in the kernel")).toContain("Something odd happened in the kernel");
+    expect(localizedError("Something odd happened in the kernel")).not.toBe("Something odd happened in the kernel");
   });
 });

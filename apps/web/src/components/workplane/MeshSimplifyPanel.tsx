@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { AlertTriangle, Check, LoaderCircle, X } from "lucide-react";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
-import { getLanguage, t } from "@/lib/i18n";
+import { numberLocale, t } from "@/lib/i18n";
 import { simplifyTrianglePositions, type SimplifiedMesh } from "@/lib/meshSimplify";
 import { displayShapeName } from "@/lib/shapeCatalog";
 import { useLanguage } from "@/lib/useLanguage";
@@ -293,7 +293,7 @@ export function MeshSimplifyPanel({
     state.needsRender = true;
   }, [shape.color, showTriangles]);
 
-  const locale = getLanguage() === "de" ? "de-DE" : "en-US";
+  const locale = numberLocale();
   const count = (triangles: number) => triangles.toLocaleString(locale);
   const reduces = Boolean(result && result.triangleCount < sourceTriangles);
   // A cut or merge keeps its parts for "Edit group"; the simplified mesh cannot, and should say so beforehand.
@@ -320,6 +320,7 @@ export function MeshSimplifyPanel({
       className={`mesh-compare ${movable.moved ? "floating" : ""} ${movable.dragging ? "moving" : ""}`}
       role="dialog"
       aria-label={t("simplify.title")}
+      data-help-panel={t("simplify.title")}
       style={movable.moved ? { ...movable.style, width: dockedSize?.width, height: dockedSize?.height } : { right: rightInset }}
     >
       <div className="mesh-compare-header movable" title={t("panel.moveHint")} {...movable.handleProps}>
