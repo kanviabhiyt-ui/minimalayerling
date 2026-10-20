@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { t, type MessageKey } from "@/lib/i18n";
 import { installHintKey, installHintSnoozed } from "@/lib/installHint";
 import { offlineAvailable } from "@/lib/offlineSupport";
+import { isMinimalayerlingDesktop } from "@/lib/desktopUpdate";
 import { useLanguage } from "@/lib/useLanguage";
 
 const DISMISSED_KEY = "layerling.installHintDismissed";
@@ -43,6 +44,9 @@ export function InstallAppHint({ variant = "dashboard" }: { variant?: "dashboard
   const [fallbackKey, setFallbackKey] = useState<MessageKey>("installHint.chromium");
 
   useEffect(() => {
+    // A native desktop window is already the installed app.  The browser PWA
+    // instructions have no meaning there.
+    if (isMinimalayerlingDesktop()) return;
     // Only where layerling really keeps itself for offline use: not in a build without a service worker, such as the Docker image.
     if (!offlineAvailable()) return;
     if (runsAsInstalledApp()) {

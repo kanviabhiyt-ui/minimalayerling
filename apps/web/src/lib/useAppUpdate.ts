@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { checkAppUpdate, dismissUpdate as storeDismissUpdate, isUpdateDismissed, type AppUpdateInfo } from "./appUpdate";
+import { isMinimalayerlingDesktop } from "./desktopUpdate";
 
 // layerling.com and the home test server are updated whenever layerling is
 // published, and the service worker tells about a new version there. Asking
@@ -11,7 +12,10 @@ import { checkAppUpdate, dismissUpdate as storeDismissUpdate, isUpdateDismissed,
 const PUBLISHED_HOSTS = new Set(["layerling.com", "www.layerling.com", "layerling.server"]);
 
 function asksGitHubForUpdates() {
-  return typeof window === "undefined" || !PUBLISHED_HOSTS.has(window.location.hostname.toLowerCase());
+  // The desktop shell has its own signed updater.  It must never query the
+  // upstream Layerling release feed, otherwise it offers a source release
+  // that cannot update the installed minimalayerling application.
+  return typeof window === "undefined" || (!isMinimalayerlingDesktop() && !PUBLISHED_HOSTS.has(window.location.hostname.toLowerCase()));
 }
 
 export function useAppUpdate(currentVersion: string) {
