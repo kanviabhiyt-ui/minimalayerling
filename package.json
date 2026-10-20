@@ -1,6 +1,6 @@
 {
-  "name": "layerling",
-  "version": "1.53.0",
+  "name": "minimalayerling",
+  "version": "1.53.2",
   "private": true,
   "description": "Easy 3D CAD for 3D printing. A local-first 3D editor that runs in your browser.",
   "author": {
@@ -25,6 +25,8 @@
     "icons:shapes": "vitest run --config tests/vitest.tools.config.ts tests/tools/renderShapeIcons.tool.ts",
     "icons:brand": "vitest run --config tests/vitest.tools.config.ts tests/tools/renderBrandIcons.tool.ts",
     "icons:social": "node scripts/render-social-card.mjs",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
     "guide": "node scripts/build-guide.mjs",
     "guide:images": "node scripts/guide-screenshots.mjs",
     "theme:graphite": "node scripts/generate-graphite-theme.mjs",
@@ -33,6 +35,7 @@
     "mcp:layerling": "node scripts/layerling-mcp-server.mjs"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.12.4",
     "@types/three": "^0.184.1",
     "brepjs": "^18.118.0",
     "fflate": "^0.8.3",
@@ -49,6 +52,7 @@
     "three-mesh-bvh": "^0.9.13"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.12.1",
     "@types/node": "^22.15.18",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.5",

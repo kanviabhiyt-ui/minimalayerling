@@ -4,13 +4,13 @@ const WORKPLANE_BOUNDARY_EPSILON = 0.0001;
 
 export const WORKPLANE_LINE_ELEVATION = 0;
 export const WORKPLANE_MAJOR_GRID_INTERVAL = 5;
-export const DEFAULT_WORKPLANE_GRID_COLOR = "#c08a12";
+export const DEFAULT_WORKPLANE_GRID_COLOR = "#919ba8";
 /** The light theme's work-area background and workplane surface, which can be changed in the settings. */
-export const DEFAULT_WORKPLANE_BACKGROUND = "#fbf8f0";
-export const DEFAULT_WORKPLANE_SURFACE_COLOR = "#fdf4dd";
+export const DEFAULT_WORKPLANE_BACKGROUND = "#f5f6f8";
+export const DEFAULT_WORKPLANE_SURFACE_COLOR = "#eceff3";
 /** The sketch view's background and grid colour in the light theme, which can be changed in the settings. */
-export const DEFAULT_SKETCH_BACKGROUND = "#fcfbf8";
-export const DEFAULT_SKETCH_GRID_COLOR = "#d9822b";
+export const DEFAULT_SKETCH_BACKGROUND = "#fafbfc";
+export const DEFAULT_SKETCH_GRID_COLOR = "#a0a8b3";
 /** Edge lines on every body, when switched on: black like in Tinkercad. */
 export const DEFAULT_EDGE_LINE_COLOR = "#000000";
 
@@ -118,17 +118,17 @@ export function workplaneGridPalette(
   }
   if (theme === "dark") {
     return {
-      minor: { color: "#6b5a2a", opacity: 0.5 },
-      major: { color: "#8f7526", opacity: 0.72 },
-      axis: { color: "#c9a23c", opacity: 0.92 },
-      border: { color: "#b08f2f", opacity: 0.88 },
+      minor: { color: "#59616c", opacity: 0.5 },
+      major: { color: "#818b98", opacity: 0.72 },
+      axis: { color: "#bbc2cc", opacity: 0.92 },
+      border: { color: "#a0a8b3", opacity: 0.88 },
     };
   }
   return {
-    minor: { color: "#e0c377", opacity: 0.55 },
-    major: { color: "#c08a12", opacity: 0.7 },
-    axis: { color: "#9c720c", opacity: 0.88 },
-    border: { color: "#b8830f", opacity: 0.9 },
+    minor: { color: "#bbc2cc", opacity: 0.55 },
+    major: { color: "#919ba8", opacity: 0.7 },
+    axis: { color: "#687280", opacity: 0.88 },
+    border: { color: "#818b98", opacity: 0.9 },
   };
 }
 
@@ -150,8 +150,8 @@ export function workplaneThemePalette(
   }
   return theme === "dark"
     ? {
-        sceneBackground: "#141210",
-        surface: { color: "#332b16", opacity: 0.9 },
+        sceneBackground: "#202328",
+        surface: { color: "#343940", opacity: 0.9 },
         grid: workplaneGridPalette("dark", configuredGridColor),
       }
     : {

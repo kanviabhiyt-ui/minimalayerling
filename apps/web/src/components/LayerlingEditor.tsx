@@ -1,5 +1,7 @@
 "use client";
 
+import { SketchReferenceIcon } from "@/components/sketchToolIcons";
+
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { AlertTriangle, Check, Percent, Circle as CircleIcon, CloudUpload, Download, Eye, EyeOff, FilePlus2, FolderOpen, Hexagon as HexagonIcon, Info, ListTree, Pencil, Search, Square as SquareIcon, Triangle as TriangleIcon, X } from "lucide-react";
 import { ObjectListPanel } from "@/components/workplane/ObjectListPanel";
@@ -14014,34 +14016,6 @@ export function LayerlingEditor({
   );
 }
 
-const sketchReferenceIcons = {
-  line: "sketch-tool-line.png",
-  bezier: "sketch-tool-bezier-curve.png",
-  smooth: "sketch-tool-smooth-curve.png",
-  select: "sketch-tool-select.png",
-  image: "sketch-tool-add-image.png",
-  refine: "sketch-tool-add-or-remove-points.png",
-  erase: "sketch-tool-erase.png",
-  measure: "sketch-tool-measure.png",
-  sketchTo3d: "sketch-tool-sketch-to-3d.png",
-  editSketchTo3d: "sketch-tool-edit-sketch-to-3d.png",
-} as const;
-
-type SketchReferenceIconName = keyof typeof sketchReferenceIcons;
-
-function SketchReferenceIcon({ name }: { name: SketchReferenceIconName }) {
-  return (
-    <img
-      aria-hidden="true"
-      className="sketch-reference-icon"
-      data-sketch-icon={name}
-      draggable={false}
-      src={`/assets/editor/${sketchReferenceIcons[name]}`}
-      alt=""
-    />
-  );
-}
-
 const sketchShapeMenuItems = [
   { primitive: "rectangle", label: "sketch.rectangle", icon: SquareIcon },
   { primitive: "circle", label: "sketch.circle", icon: CircleIcon },
@@ -15188,9 +15162,9 @@ function SecondaryToolbar({
         {/* The brand, in the same corner as on the start page. Not a link:
             leaving the editor is not something to trigger by accident. */}
         <div className="toolbar-brand">
-          <img src="/assets/layerling/layerling-logo.svg" alt="Layerling" />
+          <img src="/assets/layerling/layerling-logo.svg" alt="minimalayerling" />
           <span className="toolbar-brand-text">
-            <span className="toolbar-brand-name">layerling</span>
+            <span className="toolbar-brand-name">minimalayerling</span>
             <span className="toolbar-brand-tagline">{t("brand.tagline")}</span>
           </span>
         </div>

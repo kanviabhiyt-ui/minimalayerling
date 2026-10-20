@@ -8,6 +8,7 @@ import { SOURCE_CODE_URL, type AppUpdateInfo } from "@/lib/appUpdate";
 import { useAppUpdate } from "@/lib/useAppUpdate";
 import { SHOW_WHATS_NEW_EVENT } from "@/lib/useWhatsNew";
 import { SupportNudge } from "@/components/SupportNudge";
+import { DesktopUpdateControl } from "@/components/DesktopUpdateControl";
 import { supportCardEnabled, supportLink, type SupportSettings } from "@/lib/supportLink";
 
 export { SOURCE_CODE_URL };
@@ -188,6 +189,7 @@ export function AppFooter({
           <a href={releaseNotesUrl()} target="_blank" rel="noreferrer" key="releases">
             {t("dashboard.releaseNotes", { version })}
           </a>,
+          <DesktopUpdateControl key="desktop-update" version={version} />,
           update ? (
             <a
               className="dashboard-legal-update"

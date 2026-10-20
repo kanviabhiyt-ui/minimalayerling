@@ -3,10 +3,8 @@ import type { SVGProps } from "react";
 type IconProps = SVGProps<SVGSVGElement>;
 
 /**
- * The Layerling toolbar set. Every mark is drawn from the same parts: a 2.6
- * outline in `currentColor` so a tool takes the colour of the group it sits in,
- * and a faint fill of the same colour where a shape needs body. The PNG set this
- * replaced could only ever be grey.
+ * Monochrome tool art: consistent outlines and solid-tone faces separate the
+ * controls from the fine lines of the model. Inherit active/disabled ink.
  */
 function ToolbarVectorIcon({ className, children, ...props }: IconProps) {
   return (
@@ -15,7 +13,7 @@ function ToolbarVectorIcon({ className, children, ...props }: IconProps) {
       aria-hidden="true"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.6"
+      strokeWidth="2.2"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={["toolbar-vector-art-icon", className].filter(Boolean).join(" ")}
@@ -26,7 +24,7 @@ function ToolbarVectorIcon({ className, children, ...props }: IconProps) {
   );
 }
 
-const SOLID = { fill: "currentColor", opacity: 0.14, stroke: "none" } as const;
+const SOLID = { fill: "currentColor", opacity: 0.08, stroke: "none" } as const;
 
 export function ToolbarHomeIcon(props: IconProps) {
   return (

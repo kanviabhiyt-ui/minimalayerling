@@ -3,8 +3,8 @@ import "./globals.css";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
 import { DOM_MUTATION_GUARD_SCRIPT } from "@/lib/domMutationGuard";
 
-const NAME = "layerling";
-const TITLE = "layerling - Free 3D CAD for 3D printing in your browser";
+const NAME = "minimalayerling";
+const TITLE = "minimalayerling - Free 3D CAD for 3D printing in your browser";
 const DESCRIPTION = "Free 3D CAD in your browser, no account: a Tinkercad alternative with fillets, chamfers, hollowing and threads. Export to STL, 3MF and STEP.";
 
 // Tells search engines what layerling is: a free web application, not an
@@ -71,8 +71,8 @@ export const viewport: Viewport = {
   // Faerbt die Leiste des Browsers und, wenn layerling als App laeuft, deren
   // Titelzeile. Die Werte sind die der Werkzeugleiste, hell wie dunkel.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fafaf9" },
-    { media: "(prefers-color-scheme: dark)", color: "#2b2116" },
+    { media: "(prefers-color-scheme: light)", color: "#fafbfc" },
+    { media: "(prefers-color-scheme: dark)", color: "#292d33" },
   ],
 };
 

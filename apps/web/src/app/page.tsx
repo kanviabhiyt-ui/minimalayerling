@@ -2402,7 +2402,7 @@ function Dashboard({
         <a className="dashboard-brand" href="./" aria-label={t("brand.home")}>
           <img src="/assets/layerling/layerling-logo.svg" alt="" />
           <span className="dashboard-brand-text">
-            <span className="dashboard-brand-name">layerling</span>
+            <span className="dashboard-brand-name">minimalayerling</span>
             <span className="dashboard-tagline">{t("brand.tagline")}</span>
           </span>
         </a>
@@ -2422,13 +2422,13 @@ function Dashboard({
             <aside
               className="dashboard-update-notice"
               role="status"
-              aria-label={t("dashboard.updateAvailable", { version: update.latestVersion })}
+              aria-label={t("dashboard.upstreamUpdateAvailable", { version: update.latestVersion })}
             >
               <div className="dashboard-update-notice-content">
                 <Sparkles size={18} className="dashboard-update-icon" aria-hidden="true" />
-                <span>{t("dashboard.updateBannerText", { current: LYL_CREATED_WITH_VERSION, latest: update.latestVersion })}</span>
+                <span>{t("dashboard.upstreamUpdateBannerText", { current: LYL_CREATED_WITH_VERSION, latest: update.latestVersion })}</span>
                 <a href={update.releaseUrl} target="_blank" rel="noreferrer" className="dashboard-update-link">
-                  {t("dashboard.updateBannerLink")}
+                  {t("dashboard.upstreamUpdateBannerLink")}
                 </a>
               </div>
               <button
@@ -3198,7 +3198,7 @@ function StaticIntro() {
     // half as a page to translate and offered it on every load, even in English (#191): it is
     // never shown, so it is kept out of translation.
     <main className="visually-hidden notranslate" translate="no">
-      <h1>layerling - Free 3D CAD for 3D printing in your browser</h1>
+      <h1>minimalayerling - Free 3D CAD for 3D printing in your browser</h1>
       {(["en", "de"] as const).map((language) => (
         <section key={language} lang={language}>
           <h2>{translate(language, "welcome.teaserTitle")}</h2>

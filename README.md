@@ -5,7 +5,7 @@
         <img src="apps/web/public/assets/layerling/layerling-logo.svg" width="110" alt="layerling logo">
       </td>
       <td>
-        <h1 align="right">layerling</h1>
+        <h1 align="right">minimalayerling</h1>
         <h3 align="right">Easy 3D CAD for 3D printing</h3>
         <p align="right">
           Drop a shape, cut a hole, round an edge, print it. In your browser, with no account and no CAD background.
@@ -31,6 +31,8 @@
 <p align="center"><em>layerling in the browser</em></p>
 
 <p align="center"><a href="https://layerling.com/guide/index.html"><strong>User guide</strong></a>, step by step and with pictures</p>
+
+**minimalayerling** is a visual fork of [Layerling](https://github.com/henmedia/layerling), with neutral light/dark themes, consistent icons, and blue interface accents. Tool positions and project compatibility are preserved. Original work by the Layerling contributors; distributed under the existing AGPL-3.0-only license.
 
 ## Who It Is For
 
@@ -123,6 +125,34 @@ The shortest way is the hosted version. Nothing to install, nothing to sign up f
 **https://layerling.com/**
 
 The rest of this section is about running your own copy: on your computer, or on a machine in the workshop that everyone opens in their browser. Wherever the app is served from, the designs never leave the browser they were made in, and exports download straight to the person's own computer.
+
+### Desktop App (Windows)
+
+minimalayerling also has a Tauri desktop shell. It bundles the same local-first web editor into a native window, so existing `.lyl` projects and browser workflows stay compatible.
+
+Install Rust once (the [official Rust installer](https://rustup.rs/) is enough), then build a Windows installer with:
+
+```powershell
+npm ci
+npm run desktop:build
+```
+
+The installer is written to `src-tauri/target/release/bundle/nsis/`. For day-to-day desktop development, run `npm run desktop:dev`.
+
+#### Desktop updates
+
+The desktop app checks for updates at launch by default. The **Check for updates** entry in its footer also lets people check manually, and an available signed update can be downloaded and installed from there.
+
+To publish an update, build the installer with a stable Tauri signing key and a HTTPS update endpoint. Keep the private key outside the repository; the public key and endpoint are compiled into the release that checks them:
+
+```powershell
+$env:MINIMALAYERLING_UPDATE_ENDPOINT = "https://releases.example.com/minimalayerling/latest.json"
+$env:MINIMALAYERLING_UPDATER_PUBKEY = "<Tauri public key>"
+$env:TAURI_SIGNING_PRIVATE_KEY = "C:\secure\minimalayerling.key"
+npm run desktop:build
+```
+
+The endpoint must return Tauri's signed update JSON and host the matching installer. Without these release settings, the update window stays available but clearly says delivery is not configured; it never downloads an unverified installer.
 
 ### Windows Quickstart
 
