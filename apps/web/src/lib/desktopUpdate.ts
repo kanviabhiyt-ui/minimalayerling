@@ -1,5 +1,6 @@
 export type DesktopUpdateStatus = {
   configured: boolean;
+  currentVersion: string;
 };
 
 export type DesktopUpdateInfo = {

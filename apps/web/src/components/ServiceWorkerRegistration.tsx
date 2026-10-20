@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isMinimalayerlingDesktop } from "@/lib/desktopUpdate";
 import { offlineAvailable } from "@/lib/offlineSupport";
 
 /**
@@ -12,6 +13,21 @@ import { offlineAvailable } from "@/lib/offlineSupport";
  */
 export function ServiceWorkerRegistration() {
   useEffect(() => {
+    if (isMinimalayerlingDesktop()) {
+      // Tauri already packages every asset for offline use. A browser service
+      // worker can keep serving an older embedded UI after the executable has
+      // been updated, so remove only its registrations and response caches.
+      // IndexedDB and localStorage hold designs and preferences and are left
+      // untouched.
+      void navigator.serviceWorker?.getRegistrations()
+        .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
+        .then(() => caches?.keys())
+        .then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key))))
+        .catch(() => {
+          // The desktop app still works when cache cleanup is unavailable.
+        });
+      return;
+    }
     if (!offlineAvailable()) return;
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       // Without it layerling works exactly as before, just not offline.

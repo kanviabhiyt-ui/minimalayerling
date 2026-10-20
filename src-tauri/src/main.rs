@@ -15,6 +15,7 @@ struct PendingUpdate(Mutex<Option<Update>>);
 #[serde(rename_all = "camelCase")]
 struct DesktopUpdateStatus {
     configured: bool,
+    current_version: String,
 }
 
 #[derive(Serialize)]
@@ -36,6 +37,7 @@ fn updater_settings() -> Option<(&'static str, &'static str)> {
 fn desktop_update_status() -> DesktopUpdateStatus {
     DesktopUpdateStatus {
         configured: updater_settings().is_some(),
+        current_version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }
 

@@ -26,6 +26,7 @@ export function DesktopUpdateControl({ version }: { version: string }) {
   const [open, setOpen] = useState(false);
   const [configured, setConfigured] = useState(false);
   const [automaticChecks, setAutomaticChecks] = useState(true);
+  const [installedVersion, setInstalledVersion] = useState(version);
   const [state, setState] = useState<CheckState>("idle");
   const [update, setUpdate] = useState<DesktopUpdateInfo | null>(null);
   const [error, setError] = useState("");
@@ -54,6 +55,7 @@ export function DesktopUpdateControl({ version }: { version: string }) {
       .then((status) => {
         if (cancelled) return;
         setConfigured(status.configured);
+        setInstalledVersion(status.currentVersion);
         if (status.configured && automatic) void check(false, true);
       })
       .catch(() => {
@@ -107,7 +109,7 @@ export function DesktopUpdateControl({ version }: { version: string }) {
               </button>
             </header>
             <div className="desktop-update-body">
-              <p>{t("desktopUpdate.installed", { version })}</p>
+              <p>{t("desktopUpdate.installed", { version: installedVersion })}</p>
               <label className="desktop-update-auto-check">
                 <input type="checkbox" checked={automaticChecks} onChange={(event) => changeAutomaticChecks(event.currentTarget.checked)} />
                 <span>

@@ -14043,7 +14043,7 @@ function SecondaryToolbar({
         <div className="toolbar-brand">
           <img src="/assets/layerling/layerling-logo.svg" alt="Layerling" />
           <span className="toolbar-brand-text">
-            <span className="toolbar-brand-name">layerling</span>
+            <span className="toolbar-brand-name">minimalayerling</span>
             <span className="toolbar-brand-tagline">{t("brand.tagline")}</span>
           </span>
         </div>

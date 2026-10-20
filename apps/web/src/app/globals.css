@@ -46,6 +46,11 @@ html,
   -webkit-tap-highlight-color: transparent; /* 7 */
 }
 
+/* Let Interactive Help receive clicks aimed at unavailable controls. */
+body.help-mode :is(button, input, select, textarea):disabled {
+  pointer-events: none;
+}
+
 /*
   1. Add the correct height in Firefox.
   2. Correct the inheritance of border color in Firefox. (https://bugzilla.mozilla.org/show_bug.cgi?id=190655)

@@ -29,7 +29,7 @@ describe("shading contrast and shadow strength", () => {
 
 describe("sketch colour settings", () => {
   it("starts with a neutral sketch background, keeps chosen colors, and rejects invalid colors", () => {
-    expect(DEFAULT_WORKPLANE_WORKSPACE.sketchBackground).toBe("#fafbfc");
+    expect(DEFAULT_WORKPLANE_WORKSPACE.sketchBackground).toBe("#fcfbf8");
     expect(normalizeWorkspaceSettings({ sketchBackground: "#ffffff", sketchGridColor: "#0e69f1" })).toMatchObject({ sketchBackground: "#ffffff", sketchGridColor: "#0e69f1" });
     expect(normalizeWorkspaceSettings({ sketchBackground: "white", sketchGridColor: 3 })).toMatchObject({
       sketchBackground: DEFAULT_WORKPLANE_WORKSPACE.sketchBackground,
