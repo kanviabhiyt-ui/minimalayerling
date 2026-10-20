@@ -6,6 +6,11 @@ authors = ["minimalayerling contributors"]
 edition = "2021"
 rust-version = "1.77"
 
+[features]
+# Tauri enables this for production builds so the desktop executable serves the
+# exported application instead of attempting to open the local development URL.
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
