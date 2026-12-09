@@ -1,13 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::Mutex;
+use std::{sync::Mutex, time::Duration};
 
 use serde::Serialize;
 use tauri::{AppHandle, State, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-const UPDATE_ENDPOINT: Option<&str> = option_env!("MINIMALAYERLING_UPDATE_ENDPOINT");
-const UPDATER_PUBKEY: Option<&str> = option_env!("MINIMALAYERLING_UPDATER_PUBKEY");
+const DEFAULT_UPDATE_ENDPOINT: &str =
+    "https://github.com/kanviabhiyt-ui/minimalayerling/releases/latest/download/latest.json";
+const DEFAULT_UPDATER_PUBKEY: &str = include_str!("../updater.pubkey");
 
 struct PendingUpdate(Mutex<Option<Update>>);
 
@@ -28,8 +29,14 @@ struct DesktopUpdateInfo {
 }
 
 fn updater_settings() -> Option<(&'static str, &'static str)> {
-    let endpoint = UPDATE_ENDPOINT.map(str::trim).filter(|value| !value.is_empty())?;
-    let public_key = UPDATER_PUBKEY.map(str::trim).filter(|value| !value.is_empty())?;
+    let endpoint = option_env!("MINIMALAYERLING_UPDATE_ENDPOINT")
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(DEFAULT_UPDATE_ENDPOINT);
+    let public_key = option_env!("MINIMALAYERLING_UPDATER_PUBKEY")
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| DEFAULT_UPDATER_PUBKEY.trim());
     Some((endpoint, public_key))
 }
 
@@ -56,6 +63,7 @@ async fn check_for_desktop_update(
         .endpoints(vec![endpoint])
         .map_err(|error| error.to_string())?
         .pubkey(public_key)
+        .timeout(Duration::from_secs(30))
         .build()
         .map_err(|error| error.to_string())?
         .check()
