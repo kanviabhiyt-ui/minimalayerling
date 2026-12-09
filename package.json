@@ -29,6 +29,7 @@
     "icons:social": "node scripts/render-social-card.mjs",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
+    "tauri": "tauri",
     "guide": "node scripts/build-guide.mjs",
     "i18n:status": "node scripts/i18n-status.mjs",
     "videos:sync": "node scripts/sync-videos.mjs",
