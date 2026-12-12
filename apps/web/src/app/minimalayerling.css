@@ -1,0 +1,328 @@
+/* Editor shell owned by minimalayerling. Keep the upstream component structure,
+   commands and storage intact. scripts/verify-editor.mjs checks the built UI. */
+:root {
+  --toolbar-scale: 1;
+  --tool-glyph: 18px;
+  --rail-gap: 5px;
+  --rail-target: 30px;
+  --rail-width: 36px;
+}
+
+html[data-toolbar-size="small"] { --tool-glyph: 16px; --rail-target: 28px; }
+html[data-toolbar-size="large"] { --tool-glyph: 21px; --rail-target: 34px; }
+
+.layerling-editor {
+  --radius-control: 5px;
+  --radius-panel: 5px;
+  --tool-ink: #3c4148;
+  --tool-muted: #9298a0;
+  --quiet-ink: #636972;
+  --editor-ground: #f5f6f8;
+  --toolbar-divider: #dfe2e6;
+  --toolbar-hover-bg: #ebedf0;
+  --toolbar-hover-ring: transparent;
+  --tray: rgb(255 255 255 / 96%);
+  --tray-edge: rgb(0 0 0 / 12%);
+  --tray-shadow: 0 3px 10px rgb(0 0 0 / 10%);
+  --toolbar-icon-size: clamp(27px, calc((100vw - 128px) / 42), 36px);
+}
+
+html[data-theme="dark"] .layerling-editor {
+  --tool-ink: #d8d8da;
+  --tool-muted: #909092;
+  --quiet-ink: #a0a0a3;
+  --editor-ground: #191919;
+  --toolbar-bg: #252526;
+  --toolbar-edge: #373738;
+  --toolbar-divider: #424244;
+  --toolbar-hover-bg: #3d3d3f;
+  --tray: rgb(40 40 41 / 97%);
+  --tray-edge: rgb(255 255 255 / 10%);
+  --tray-shadow: 0 3px 12px rgb(0 0 0 / 25%);
+  --selection-bg: #334463;
+  --primary: #94bbff;
+}
+html[data-palette="graphite"] .layerling-editor { --editor-ground: #1e1e1e; }
+
+.layerling-editor :is(.secondary-toolbar, .toolbar-mode-content, .sketch-toolbar-ribbon) {
+  border-radius: 0;
+  box-shadow: none;
+}
+.layerling-editor .toolbar-mode-content {
+  border-top: 1px solid var(--toolbar-edge);
+  box-shadow: 0 1px var(--toolbar-edge), 0 2px 6px rgb(0 0 0 / 7%);
+}
+.layerling-editor .toolbar-workspace-tabs {
+  gap: 2px;
+  align-items: center;
+}
+.layerling-editor .toolbar-workspace-tabs button {
+  height: 30px;
+  padding-inline: 14px;
+  border: none;
+  border-radius: 5px;
+  box-shadow: none;
+}
+.layerling-editor .toolbar-workspace-tabs button.active { font-weight: 600; }
+html[data-theme="dark"] .layerling-editor .toolbar-workspace-tabs button.active { color: #f3f6ff; }
+html[data-theme="dark"] .layerling-editor .toolbar-project-name-field input:not(:focus,:hover) {
+  background: #202021;
+  border-color: var(--toolbar-divider);
+}
+
+/* Wrap whole groups at their intrinsic width, including any newly added tools. */
+.toolbar-mode-content, .sketch-toolbar-ribbon {
+  height: auto;
+  flex-wrap: wrap;
+}
+.toolbar-mode-content .tool-group { display: contents; }
+.toolbar-mode-content .toolbar-section {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--editor-toolbar-tools-height);
+  justify-content: center;
+}
+.toolbar-section-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.toolbar-section > :is(.toolbar-section-tools, .action-buttons) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  padding: 2px 6px;
+  gap: 0;
+  height: auto;
+  background: linear-gradient(var(--toolbar-divider), var(--toolbar-divider)) right center / 1px 22px no-repeat;
+}
+.toolbar-section[data-group="help"] > .action-buttons { background: none; }
+.toolbar-mode-content :is(.toolbar-icon, .action-icon-button, .shape-menu-trigger) {
+  display: grid;
+  width: var(--toolbar-icon-size);
+  height: min(34px, var(--toolbar-icon-size));
+  padding: 0;
+  place-items: center;
+  color: var(--tool-ink);
+  border: 0;
+  border-radius: 5px;
+  box-shadow: none;
+  background: transparent;
+}
+.toolbar-mode-content .visibility-menu-trigger { width: 22px; }
+.toolbar-mode-content :is(.toolbar-icon, .action-icon-button, .shape-menu-trigger, .sketch-command-button) > svg {
+  width: var(--tool-glyph);
+  height: var(--tool-glyph);
+  color: inherit;
+}
+.toolbar-mode-content button > svg.toolbar-vector-art-icon {
+  /* The CAD artwork has a larger internal margin on its 48-unit viewBox. */
+  width: calc(var(--tool-glyph) * 1.18);
+  height: calc(var(--tool-glyph) * 1.18);
+}
+.toolbar-mode-content .sketch-command-button {
+  min-width: 0;
+  height: 32px;
+  flex-direction: row;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+.toolbar-mode-content .sketch-create-menu { height: auto; }
+.toolbar-mode-content .sketch-command-button.active {
+  background: var(--selection-bg);
+  border-color: transparent;
+  color: var(--primary);
+}
+
+/* The rail and its nested triggers share a rhythm. Popovers keep their own sizing. */
+.camera-controls {
+  position: absolute;
+  top: 120px;
+  left: 14px;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rail-gap);
+  padding: 4px;
+  color: var(--tool-ink);
+  background: var(--tray);
+  border: 1px solid var(--tray-edge);
+  box-shadow: var(--tray-shadow);
+  border-radius: 11px;
+}
+.camera-controls > div { display: grid; gap: var(--rail-gap); }
+.layerling-editor .camera-controls > button,
+.layerling-editor .camera-controls > div > button {
+  width: var(--rail-width);
+  height: var(--rail-target);
+  padding: 0;
+  color: var(--tool-ink);
+  border: 0;
+  border-radius: 6px;
+}
+.camera-controls > button > svg, .camera-controls > div > button > svg {
+  width: var(--tool-glyph);
+  height: var(--tool-glyph);
+  stroke-width: 1.8;
+}
+.camera-controls > button > svg.toolbar-vector-art-icon {
+  width: calc(var(--tool-glyph) * 1.18);
+  height: calc(var(--tool-glyph) * 1.18);
+}
+.layerling-editor :is(.toolbar-mode-content, .camera-controls) :is(.toolbar-icon, .shape-menu-trigger, .action-icon-button, .camera-controls > button, .camera-controls > div > button):enabled:hover {
+  background: var(--toolbar-hover-bg);
+  color: var(--foreground);
+  border-color: transparent;
+  box-shadow: none;
+}
+.layerling-editor :is(.toolbar-icon, .shape-menu-trigger, .action-icon-button, .camera-controls > button, .camera-controls > div > button):is(.active, [aria-pressed="true"]) {
+  color: var(--primary);
+  background: var(--selection-bg);
+}
+.layerling-editor :is(.toolbar-icon, .shape-menu-trigger, .action-icon-button, .camera-controls > button, .camera-controls > div > button):disabled {
+  color: var(--tool-muted);
+  cursor: default;
+}
+.layerling-editor :is(.toolbar-mode-content, .camera-controls, .editor-legal) button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.layerling-editor :is(.toolbar-mode-content, .camera-controls) button:enabled:active {
+  background: var(--selection-bg);
+  color: var(--primary);
+}
+@media (max-height: 780px) { .camera-controls { top: 96px; } }
+@media (pointer: coarse) {
+  .layerling-editor { --rail-target: 40px; --rail-width: 40px; --toolbar-icon-size: 36px; }
+}
+@container workplane (max-height: 430px) {
+  .camera-controls:not(.collapsed) { top: 10px; left: 100px; }
+}
+
+.layerling-editor .outliner-panel {
+  border-radius: 4px;
+  background: var(--tray);
+  border-color: var(--tray-edge);
+  box-shadow: var(--tray-shadow);
+}
+.layerling-editor .outliner-header, .layerling-editor .shape-inspector-header.movable {
+  padding: 5px 9px;
+  background: transparent;
+  border-color: var(--tray-edge);
+}
+.outliner-panel .outliner-row-main { padding: 4px 8px; }
+.outliner-panel .outliner-list { padding-block: 2px; }
+.outliner-panel .outliner-title-wrap { font-size: 12px; gap: 6px; }
+.layerling-editor .shape-inspector, .layerling-editor .shape-menu-dropdown {
+  border-radius: 5px;
+  box-shadow: var(--tray-shadow);
+}
+.layerling-editor .snap-row {
+  color: var(--quiet-ink);
+  font-size: 11px;
+  font-weight: 400;
+}
+.layerling-editor .snap-select {
+  font-size: 12px;
+  height: 24px;
+  background: var(--tray);
+  border-color: var(--tray-edge);
+  color: var(--tool-ink);
+  border-radius: 4px;
+}
+.snap-units { display: inline-flex; align-items: center; }
+.snap-units button { padding: 4px 6px; cursor: pointer; }
+.snap-units button + button { box-shadow: -1px 0 var(--tray-edge); }
+.snap-units button[aria-pressed="true"] { color: var(--tool-ink); font-weight: 600; }
+.snap-units button:hover { color: var(--primary); }
+
+.dashboard-legal.editor-legal {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 3;
+  align-items: center;
+  height: var(--editor-footer-height);
+  margin: 0;
+  padding: 0 14px;
+  background: var(--editor-ground);
+  border: none;
+  color: var(--quiet-ink);
+  font: 400 11px/1.25 var(--font-ui);
+}
+.layerling-editor .editor-legal .dashboard-legal-group > a:not(.dashboard-legal-update) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+.layerling-editor .editor-legal .dashboard-legal-group > a:is(:hover, :focus-visible) { color: var(--primary); }
+.editor-legal .dashboard-legal-dot { opacity: .38; }
+.editor-legal .dashboard-legal-dot:last-child { display: none; }
+.editor-legal .dashboard-legal-desktop-update { flex: none; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .editor-legal .dashboard-legal-group { gap: 6px; }
+}
+.pen-hover-tip {
+  position: fixed;
+  z-index: 200;
+  transform: translateX(-50%);
+  max-width: 260px;
+  padding: 6px 9px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  box-shadow: var(--shadow);
+  color: var(--foreground);
+  font: 12px/1.4 var(--font-ui);
+  pointer-events: none;
+}
+
+
+/* The backup reminder is always present on the dashboard. Keep both actions
+   distinct when translated text pushes them onto a second line. */
+.storage-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  background: var(--panel);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.storage-notice-icon { color: var(--primary); }
+.storage-notice-text {
+  display: grid;
+  flex: 1 1 380px;
+  gap: 3px;
+  font: 12px/1.45 var(--font-ui);
+  color: var(--text-secondary);
+}
+.storage-notice-text strong { color: var(--foreground); font-weight: 600; }
+.storage-notice-help { display: inline-flex; vertical-align: middle; }
+.storage-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.storage-notice-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  color: var(--foreground);
+  background: var(--tile);
+  font: 500 12px/1.4 var(--font-ui);
+  cursor: pointer;
+}
+.storage-notice-button:hover { background: var(--tile-hover); }
+.storage-notice-button:focus-visible { outline: 2px solid var(--focus-ring); }

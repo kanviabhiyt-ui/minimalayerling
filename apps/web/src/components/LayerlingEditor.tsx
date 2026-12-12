@@ -1,5 +1,6 @@
 "use client";
 
+import { SketchReferenceIcon } from "@/components/sketchToolIcons";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { ShapeMenuPanel } from "@/components/workplane/ShapeMenuPanel";
 import { AlertTriangle, ArrowUpFromLine, Blend, Check, CircleHelp, Percent, Circle as CircleIcon, CloudUpload, Download, Eye, EyeOff, FilePlus2, FolderOpen, Hexagon as HexagonIcon, Info, ListTree, Pencil, Pentagon as PentagonIcon, Rotate3d, Route as RouteIcon, Search, Square as SquareIcon, Star as StarIcon, Triangle as TriangleIcon, X } from "lucide-react";
@@ -12706,34 +12707,6 @@ export function LayerlingEditor({
   );
 }
 
-const sketchReferenceIcons = {
-  line: "sketch-tool-line.png",
-  bezier: "sketch-tool-bezier-curve.png",
-  smooth: "sketch-tool-smooth-curve.png",
-  select: "sketch-tool-select.png",
-  image: "sketch-tool-add-image.png",
-  refine: "sketch-tool-add-or-remove-points.png",
-  erase: "sketch-tool-erase.png",
-  measure: "sketch-tool-measure.png",
-  sketchTo3d: "sketch-tool-sketch-to-3d.png",
-  editSketchTo3d: "sketch-tool-edit-sketch-to-3d.png",
-} as const;
-
-type SketchReferenceIconName = keyof typeof sketchReferenceIcons;
-
-function SketchReferenceIcon({ name }: { name: SketchReferenceIconName }) {
-  return (
-    <img
-      aria-hidden="true"
-      className="sketch-reference-icon"
-      data-sketch-icon={name}
-      draggable={false}
-      src={`/assets/editor/${sketchReferenceIcons[name]}`}
-      alt=""
-    />
-  );
-}
-
 type SketchShapeOptions = { sides: number; innerPercent: number };
 
 /** A number in the sketch shapes menu: typed freely, tidied to its limits when it is left. */
@@ -13537,6 +13510,7 @@ function SecondaryToolbar({
             <button
               className={`shape-menu-trigger ${shapesOpen ? "active" : ""}`}
               aria-label={t("editor.addShape")}
+              title={t("editor.addShape")}
               aria-expanded={shapesOpen}
               onClick={() => {
                 setVisibilityOpen(false);
@@ -13819,6 +13793,7 @@ function SecondaryToolbar({
                       className={`shape-menu-trigger ${shapesOpen ? "active" : ""}`}
                       type="button"
                       aria-label={t("sketch.addShape")}
+                      title={t("sketch.addShape")}
                       aria-haspopup="menu"
                       aria-expanded={shapesOpen}
                       onClick={() => {
@@ -14041,7 +14016,7 @@ function SecondaryToolbar({
         {/* The brand, in the same corner as on the start page. Not a link:
             leaving the editor is not something to trigger by accident. */}
         <div className="toolbar-brand">
-          <img src="/assets/layerling/layerling-logo.svg" alt="Layerling" />
+          <img src="/assets/layerling/layerling-logo.svg" alt="" />
           <span className="toolbar-brand-text">
             <span className="toolbar-brand-name">minimalayerling</span>
             <span className="toolbar-brand-tagline">{t("brand.tagline")}</span>

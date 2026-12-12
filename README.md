@@ -2,7 +2,7 @@
   <table>
     <tr>
       <td width="145" align="center">
-        <img src="apps/web/public/assets/layerling/layerling-logo.svg" width="110" alt="layerling logo">
+        <img src="apps/web/public/assets/layerling/layerling-logo.svg" width="110" alt="minimalayerling logo">
       </td>
       <td>
         <h1 align="right">minimalayerling</h1>

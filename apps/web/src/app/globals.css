@@ -435,10 +435,10 @@ input:where([type='button'], [type='reset'], [type='submit']),
   /* The whole bar. The editor measures it and overwrites this value when the
      tools wrap onto a second row (SecondaryToolbar), so everything that sits
      below the bar - workplane, status, menus - moves down with it. */
-  --editor-toolbar-height: 120px;
+  --editor-toolbar-height: 84px;
   --editor-toolbar-title-height: 44px;
-  --editor-toolbar-tools-height: 76px;
-  --editor-footer-height: 30px;
+  --editor-toolbar-tools-height: 40px;
+  --editor-footer-height: 26px;
 
 --hover-accent-color: var(--primary);
 --hover-accent-border-color: #ffffff;
@@ -461,7 +461,7 @@ input:where([type='button'], [type='reset'], [type='submit']),
   --toolbar-label: #606975;
   --toolbar-icon: var(--foreground);
   --toolbar-icon-disabled: #a0a8b3;
-  --toolbar-icon-size: 43px;
+  --toolbar-icon-size: 32px;
   --toolbar-tile: #ffffff;
   --toolbar-hover-bg: #f1f5fc;
   --toolbar-hover-ring: transparent;
@@ -591,7 +591,7 @@ button {
 
 .editor-loading-tool-groups {
   position: absolute;
-  inset: 32px 0 0 0;
+  inset: var(--editor-toolbar-title-height) 0 0 0;
   display: flex;
   align-items: stretch;
   background: var(--ui-gray-13);
@@ -627,6 +627,7 @@ button {
 .editor-loading-tool-section.manage { width: 152px; }
 
 .editor-loading-section-label {
+  display: none;
   position: absolute;
   top: 7px;
   left: 50%;
@@ -638,7 +639,7 @@ button {
 
 .editor-loading-section-controls {
   position: absolute;
-  top: 28px;
+  top: 5px;
   left: 50%;
   display: flex;
   transform: translateX(-50%);
@@ -649,15 +650,10 @@ button {
 }
 
 .editor-loading-tool {
-  width: 43px;
-  height: 43px;
-  flex: 0 0 43px;
-  border-radius: var(--radius-control);
-}
-
-.editor-loading-tool-section.shapes .editor-loading-tool {
-  width: 45px;
-  flex-basis: 45px;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 5px;
 }
 
 .editor-loading-tool-section:nth-child(even) .editor-skeleton-shimmer::after,
@@ -780,25 +776,21 @@ button {
 
 .editor-loading-viewport-controls {
   position: absolute;
-  top: 173px;
-  left: 10px;
+  top: 120px;
+  left: 14px;
   z-index: 2;
   display: grid;
-  width: 56px;
-  height: 241px;
-  padding: 5px 6px;
-  align-content: start;
-  gap: 2px;
-  background: rgba(255, 255, 255, 0.84);
-  border: 1px solid var(--ui-gray-11);
-  border-radius: var(--radius-control);
-  box-shadow: 0 4px 14px rgba(52, 54, 56, 0.12);
+  padding: 4px;
+  gap: 5px;
+  background: var(--panel);
+  border-radius: 11px;
+  box-shadow: var(--shadow);
 }
 
 .editor-loading-viewport-controls span {
-  width: 44px;
-  height: 43px;
-  border-radius: var(--radius-control);
+  width: 36px;
+  height: 30px;
+  border-radius: 6px;
 }
 
 .editor-loading-viewport-controls span:last-child {
@@ -1056,7 +1048,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin: 0 14px 7px auto;
+  margin: 0 14px 0 auto;
   align-self: center;
 }
 
@@ -4173,7 +4165,7 @@ html[data-theme="dark"] .shell-openings-summary {
 .toolbar-section {
   position: relative;
   display: flex;
-  min-width: 88px;
+  min-width: 0;
   height: var(--editor-toolbar-tools-height);
   flex-direction: column;
   justify-content: flex-start;
@@ -4287,46 +4279,6 @@ html[data-theme="dark"] .shell-openings-summary {
   font-weight: 600;
 }
 
-.toolbar-section-label {
-  order: 1;
-  height: 24px;
-  padding: 6px 9px 0;
-  color: var(--toolbar-label);
-  font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-  line-height: 16px;
-  text-align: center;
-  text-transform: none;
-  letter-spacing: 0;
-  white-space: nowrap;
-  text-shadow: none;
-  user-select: none;
-}
-
-.toolbar-section-tools {
-  order: 2;
-  position: relative;
-  display: flex;
-  height: 52px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 3px 1px;
-  background: linear-gradient(var(--toolbar-divider), var(--toolbar-divider)) right center / 1px 28px no-repeat;
-  box-shadow: none;
-  border-radius: 0;
-}
-
-.toolbar-section-tools {
-  margin: 0 5px 6px;
-  padding: 0 4px;
-  background: linear-gradient(var(--toolbar-divider), var(--toolbar-divider)) right center / 1px 28px no-repeat;
-  border: 2px solid transparent;
-  box-shadow: none;
-  border-radius: 0;
-}
-
 .toolbar-spacer {
   display: none;
 }
@@ -4336,7 +4288,7 @@ html[data-theme="dark"] .shell-openings-summary {
   min-width: 0;
   height: 100%;
   flex: 1;
-  padding: 0 16px 7px;
+  padding: 0 16px;
   align-items: center;
   /* Sits directly beside the Sketch tab rather than centred over the toolbar. */
   justify-content: flex-start;
@@ -4413,11 +4365,7 @@ html[data-theme="dark"] .shell-openings-summary {
   opacity: 1;
 }
 
-.toolbar-icon:disabled {
-  pointer-events: none;
-}
-
-.toolbar-icon:not(.disabled):hover {
+.toolbar-icon:enabled:hover {
   background: var(--toolbar-hover-bg);
   box-shadow: inset 0 0 0 1px var(--toolbar-hover-ring);
   color: var(--toolbar-icon);
@@ -4430,130 +4378,11 @@ html[data-theme="dark"] .shell-openings-summary {
   color: var(--primary);
 }
 
-.toolbar-icon.active .toolbar-sprite-icon,
-.toolbar-icon.active .vector-toolbar-sprite-icon {
-  filter: brightness(0) invert(1);
-  opacity: 1;
-}
-
-.toolbar-icon svg,
-.toolbar-icon .toolbar-sprite-icon,
-.toolbar-icon .vector-toolbar-sprite-icon {
-  width: var(--toolbar-icon-size);
-  height: var(--toolbar-icon-size);
-}
-
-/* Drawn toolbar art carries its own colour, so a vector icon next to it has to
-   stay just as solid instead of inheriting the muted button colour, which reads
-   as a disabled control. */
-.toolbar-vector-art-icon {
-  width: var(--toolbar-icon-size);
-  height: var(--toolbar-icon-size);
-  transform: scale(0.8);
-}
-
-/* Manage draws its buttons with .action-buttons, so it needs the group tile
-   spelled out rather than inherited from .toolbar-section-tools. */
-.toolbar-section .action-buttons {
-  margin: 0 5px 6px;
-  padding: 0 6px;
-  background: linear-gradient(var(--toolbar-divider), var(--toolbar-divider)) right center / 1px 28px no-repeat;
-  border: 2px solid transparent;
-  box-shadow: none;
-  border-radius: 0;
-}
-
 .inspector-header-icon .toolbar-vector-art-icon,
 .shape-menu-trigger .toolbar-vector-art-icon {
   width: 26px;
   height: 26px;
   color: var(--toolbar-icon);
-}
-
-/* Manage sits in the same ribbon as every other group, so its icons are drawn
-   at the same size and in the same ink. They were inheriting the small size
-   meant for the inspector header. */
-.action-buttons .action-icon-button .toolbar-vector-art-icon {
-  width: var(--toolbar-icon-size);
-  height: var(--toolbar-icon-size);
-  color: var(--toolbar-icon);
-  opacity: 0.96;
-  transition: opacity 120ms ease, color 120ms ease;
-}
-
-.action-buttons .action-icon-button:hover .toolbar-vector-art-icon {
-  color: var(--group-color, var(--toolbar-icon));
-  opacity: 1;
-}
-
-/* The ink is the theme's, not a literal: these marks are drawn in
-   `currentColor`, and a fixed near-black left them invisible on the dark
-   ground - most of all the disabled ones, whose whole group looked empty. */
-.toolbar-icon .toolbar-vector-art-icon {
-  color: inherit;
-  opacity: 0.96;
-  transition: filter 120ms ease, opacity 120ms ease, color 120ms ease;
-}
-
-.toolbar-icon.disabled .toolbar-vector-art-icon {
-  filter: none;
-  opacity: 0.65;
-}
-
-.toolbar-icon:not(.disabled):hover .toolbar-vector-art-icon {
-  filter: none;
-  opacity: 1;
-}
-
-.toolbar-sprite-icon {
-  display: block;
-  background-repeat: no-repeat;
-  background-size: var(--sprite-width) var(--sprite-height);
-  background-position: var(--sprite-x) var(--sprite-y);
-  filter: grayscale(1) contrast(0.78) brightness(1.35);
-  opacity: 0.22;
-  transition: filter 120ms ease, opacity 120ms ease;
-}
-
-.vector-toolbar-sprite-icon {
-  display: block;
-  flex: 0 0 auto;
-  background-repeat: no-repeat;
-  background-size: var(--vector-sprite-width) var(--vector-sprite-height);
-  background-position: var(--vector-sprite-x) var(--vector-sprite-y);
-  filter: grayscale(1) contrast(0.78) brightness(1.35);
-  opacity: 0.22;
-  transition: filter 120ms ease, opacity 120ms ease;
-}
-
-.toolbar-icon.disabled .vector-toolbar-sprite-icon {
-  opacity: 0.22;
-}
-
-.toolbar-icon:not(.disabled) .toolbar-sprite-icon,
-.toolbar-icon:not(.disabled) .vector-toolbar-sprite-icon,
-.shape-menu-trigger .vector-toolbar-sprite-icon,
-.action-buttons button .vector-toolbar-sprite-icon,
-.inspector-header-icon .vector-toolbar-sprite-icon {
-  filter: grayscale(0.35) sepia(0.12) saturate(1.7) hue-rotate(165deg) contrast(1.18) brightness(0.78) drop-shadow(0 0 1px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.2));
-  opacity: 0.94;
-}
-
-.toolbar-icon:not(.disabled):hover .toolbar-sprite-icon,
-.toolbar-icon:not(.disabled):hover .vector-toolbar-sprite-icon,
-.shape-menu-trigger:hover .vector-toolbar-sprite-icon,
-.shape-menu-trigger.active .vector-toolbar-sprite-icon,
-.action-buttons button:hover .vector-toolbar-sprite-icon,
-.inspector-header-icon:hover .vector-toolbar-sprite-icon {
-  filter: grayscale(0.1) sepia(0.22) saturate(2.1) hue-rotate(164deg) contrast(1.2) brightness(0.72) drop-shadow(0 0 1px rgba(255, 255, 255, 1)) drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.38));
-  opacity: 1;
-}
-
-.toolbar-icon.active .toolbar-sprite-icon,
-.toolbar-icon.active .vector-toolbar-sprite-icon,
-.inspector-header-icon.active .vector-toolbar-sprite-icon {
-  filter: grayscale(0.05) sepia(0.22) saturate(2.35) hue-rotate(164deg) contrast(1.2) brightness(0.7) drop-shadow(0 0 1px rgba(255, 255, 255, 1)) drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.42));
-  opacity: 1;
 }
 
 .action-buttons {
@@ -4595,11 +4424,6 @@ html[data-theme="dark"] .shell-openings-summary {
   background: rgba(255, 255, 255, 0.66);
   border-color: transparent;
   box-shadow: inset 0 0 0 1px rgba(201, 201, 202, 0.86);
-}
-
-.shape-menu-trigger .vector-toolbar-sprite-icon {
-  width: var(--toolbar-icon-size);
-  height: var(--toolbar-icon-size);
 }
 
 .shape-menu-dropdown {
@@ -5044,16 +4868,6 @@ html[data-theme="dark"] .shell-openings-summary {
   place-items: center;
   color: var(--ui-gray-3);
   text-transform: none;
-}
-
-.action-buttons button .vector-toolbar-sprite-icon {
-  width: var(--toolbar-icon-size);
-  height: var(--toolbar-icon-size);
-}
-
-.action-buttons .action-icon-button .vector-toolbar-sprite-icon {
-  width: var(--toolbar-icon-size);
-  height: var(--toolbar-icon-size);
 }
 
 .top-dropdown {
@@ -5711,8 +5525,7 @@ html[data-theme="dark"] .shell-openings-summary {
   background: var(--ui-gray-11);
 }
 
-.top-action-body button svg,
-.top-action-body button .vector-toolbar-sprite-icon {
+.top-action-body button svg {
   width: 20px;
   height: 20px;
   object-fit: contain;
@@ -5742,7 +5555,7 @@ html[data-theme="dark"] .shell-openings-summary {
   color: var(--ui-gray-3);
 }
 
-.import-drop-zone .vector-toolbar-sprite-icon {
+.top-action-body .import-drop-zone .toolbar-vector-art-icon {
   width: 30px;
   height: 30px;
   object-fit: contain;
@@ -5809,26 +5622,6 @@ html[data-theme="dark"] .shell-openings-summary {
   display: flex;
   min-height: 0;
   background: var(--background);
-}
-
-/* The same row as on the start page, pinned under the workspace so it stays in
-   view while modelling. The workspace above ends where this band begins - the
-   two are laid out against the same variable, so the 3D view never hides
-   behind it. */
-.dashboard-legal.editor-legal {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 3;
-  align-items: center;
-  height: var(--editor-footer-height);
-  margin-top: 0;
-  padding: 0 18px;
-  border-top: 1px solid var(--border);
-  background: var(--panel);
-  font-size: 12px;
-  border-radius: 10px 10px 0 0;
 }
 
 /* A band this shallow has no room for a second line, so the parts stay on one
@@ -6790,27 +6583,6 @@ html[data-theme="dark"] .shell-openings-summary {
 
 .cube-left {
   transform: rotateY(-90deg) translateZ(29px);
-}
-
-.camera-controls {
-  position: absolute;
-  /* Der Ansichtswuerfel endet bei 104 Pixeln; darunter reichen 16 Pixel Luft.
-     Die 69 Pixel Abstand von frueher fehlten unten, wo die Leiste auf einem
-     flachen Fenster in die Fusszeile lief. */
-  top: 120px;
-  left: 10px;
-  /* Above the movable object list (10), which passes underneath. */
-  z-index: 11;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 5px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(14px) saturate(1.15);
-  border-color: transparent;
 }
 
 .camera-controls button {
@@ -8810,11 +8582,6 @@ html[data-theme="dark"] .rotation-angle-badge {
   background: transparent;
   border: 0;
   cursor: pointer;
-}
-
-.inspector-header-icon .vector-toolbar-sprite-icon {
-  transform: scale(0.9);
-  transform-origin: center;
 }
 
 .inspector-header-icon.active {
@@ -11484,29 +11251,10 @@ html[data-theme="dark"] .workspace-custom-snap-add:hover {
     display: none;
   }
 
-  .action-buttons button {
-    width: 43px;
-    min-width: 43px;
-    padding: 0;
-  }
-
-  .action-buttons .action-icon-button {
-    width: 43px;
-    min-width: 43px;
-  }
-
   .view-cube {
     left: 6px;
     transform: scale(0.82);
     transform-origin: top left;
-  }
-
-  .camera-controls {
-    left: 7px;
-    transform: scale(0.86);
-    transform-origin: top left;
-    border-radius: 16px;
-    border-color: transparent;
   }
 
   .workplane-plane {
@@ -12105,7 +11853,7 @@ html[data-theme="dark"] .toolbar-brand-tagline {
 
 html[data-theme="dark"] .toolbar-brand img,
 html[data-theme="dark"] .dashboard-brand img {
-  filter: brightness(2);
+  filter: brightness(0) invert(0.91);
 }
 
 html[data-theme="dark"] .toolbar-workspace-tabs {
@@ -12115,8 +11863,6 @@ html[data-theme="dark"] .toolbar-workspace-tabs {
 html[data-theme="dark"] .nav-icon,
 html[data-theme="dark"] .menu-button,
 html[data-theme="dark"] .mode-tab,
-html[data-theme="dark"] .toolbar-icon,
-html[data-theme="dark"] .shape-menu-trigger,
 html[data-theme="dark"] .toolbar-workspace-tabs button,
 html[data-theme="dark"] .toolbar-section-label {
   color: var(--ui-gray-8);
@@ -12124,7 +11870,7 @@ html[data-theme="dark"] .toolbar-section-label {
 
 html[data-theme="dark"] .nav-icon:hover,
 html[data-theme="dark"] .mode-tab:hover,
-html[data-theme="dark"] .toolbar-icon:not(.disabled):hover,
+html[data-theme="dark"] .toolbar-icon:enabled:hover,
 html[data-theme="dark"] .shape-menu-trigger:hover,
 html[data-theme="dark"] .shape-menu-trigger.active,
 html[data-theme="dark"] .toolbar-workspace-tabs button:hover {
@@ -12137,7 +11883,6 @@ html[data-theme="dark"] .visibility-dropdown,
 html[data-theme="dark"] .top-action-panel,
 html[data-theme="dark"] .edge-modifier-panel,
 html[data-theme="dark"] .split-panel,
-html[data-theme="dark"] .camera-controls,
 html[data-theme="dark"] .tape-tool-popover,
 html[data-theme="dark"] .section-tool-popover,
 html[data-theme="dark"] .snap-menu {
@@ -12904,42 +12649,6 @@ html[data-theme="dark"] .sketch-corner-cancel:hover {
 }
 
 
-/* Only the sprites need rescuing here: their colours are baked into an image
-   file and cannot follow the theme. The drawn marks do follow it, through
-   --toolbar-icon, so brightening them on top would only wash them out. */
-html[data-theme="dark"] .toolbar-icon:not(.disabled) .toolbar-sprite-icon,
-html[data-theme="dark"] .toolbar-icon:not(.disabled) .vector-toolbar-sprite-icon,
-html[data-theme="dark"] .shape-menu-trigger .vector-toolbar-sprite-icon,
-html[data-theme="dark"] .action-buttons button .vector-toolbar-sprite-icon {
-  filter: grayscale(0.72) brightness(1.65) contrast(0.92) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55));
-  opacity: 0.96;
-}
-
-html[data-theme="dark"] .toolbar-icon.disabled .toolbar-sprite-icon,
-html[data-theme="dark"] .toolbar-icon.disabled .vector-toolbar-sprite-icon {
-  filter: grayscale(1) brightness(1.4);
-  opacity: 0.24;
-}
-
-/* A drawn mark is light on this ground, so hovering has to lift it rather than
-   deepen it the way it does on white. */
-html[data-theme="dark"] .toolbar-icon:not(.disabled):hover .toolbar-vector-art-icon {
-  filter: contrast(1.05) brightness(1.12) drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.32));
-}
-
-html[data-theme="dark"] .toolbar-icon:not(.disabled):hover .toolbar-sprite-icon,
-html[data-theme="dark"] .toolbar-icon:not(.disabled):hover .vector-toolbar-sprite-icon,
-html[data-theme="dark"] .shape-menu-trigger:hover .vector-toolbar-sprite-icon {
-  filter: grayscale(0.35) brightness(1.85) contrast(1) drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.32));
-}
-
-html[data-theme="dark"] .action-buttons button {
-  color: var(--ui-gray-10);
-  background: var(--ui-gray-2);
-  border-color: var(--ui-gray-4);
-  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.3);
-}
-
 html[data-theme="dark"] .shape-menu-title,
 html[data-theme="dark"] .export-action-panel header,
 html[data-theme="dark"] .import-action-panel header {
@@ -13254,98 +12963,6 @@ html[data-theme="dark"] .shortcuts-or {
   }
 }
 
-/* Das Menueband traegt neun Gruppen. Zwischen Laptop und breitem Schirm passen
-   sie nicht mehr in voller Groesse nebeneinander - bisher wurde die letzte
-   Gruppe einfach abgeschnitten, jetzt gehen die Symbole eine Stufe zurueck.
-   Gemessen (mit Lupen-, Vereinfachen- und Verlaufsknopf): in voller Groesse
-   braucht das Band 1818 px, in der mittleren Stufe 1540 px, in der kleinen
-   1415 px. Jeder neue Knopf verschiebt alle drei Schwellen: neu messen. */
-@media (max-width: 1825px) {
-  :root {
-    --toolbar-icon-size: 37px;
-    --radius-control: 8px;
-    --radius-panel: 12px;
-    --selection-bg: #eaf1ff;
-    --toolbar-bg: #ffffff;
-    --toolbar-divider: #edf0f5;
-    --toolbar-edge: #edf0f5;
-    --toolbar-hover-bg: #f1f5fc;
-    --toolbar-hover-ring: transparent;
-    --shadow: 0 6px 22px rgba(43, 57, 81, 0.07);
-    --border: #e8ecf2;
-    --toolbar-label: #606975;
-  }
-
-  .toolbar-section-tools {
-    margin-inline: 3px;
-    padding-inline: 3px;
-    background: linear-gradient(var(--toolbar-divider), var(--toolbar-divider)) right center / 1px 28px no-repeat;
-    box-shadow: none;
-    border-radius: 0;
-  }
-
-  .toolbar-section .action-buttons {
-    margin-inline: 3px;
-    padding-inline: 4px;
-    background: linear-gradient(var(--toolbar-divider), var(--toolbar-divider)) right center / 1px 28px no-repeat;
-    box-shadow: none;
-    border-radius: 0;
-  }
-
-  .action-buttons {
-    gap: 3px;
-    padding-inline: 4px;
-  }
-}
-
-@media (max-width: 1547px) {
-  :root {
-    --toolbar-icon-size: 34px;
-    --radius-control: 8px;
-    --radius-panel: 12px;
-    --selection-bg: #eaf1ff;
-    --toolbar-bg: #ffffff;
-    --toolbar-divider: #edf0f5;
-    --toolbar-edge: #edf0f5;
-    --toolbar-hover-bg: #f1f5fc;
-    --toolbar-hover-ring: transparent;
-    --shadow: 0 6px 22px rgba(43, 57, 81, 0.07);
-    --border: #e8ecf2;
-    --toolbar-label: #606975;
-  }
-
-  .toolbar-section {
-    min-width: auto;
-  }
-
-  .toolbar-section-label {
-    padding-inline: 7px;
-    font-size: 10px;
-    text-transform: none;
-    font-weight: 500;
-    color: var(--toolbar-label);
-    letter-spacing: 0;
-  }
-}
-
-/* Below the width even the smallest step needs (1415 px, measured with the
-   command search, simplify and history buttons; the middle step needs 1540 px) the groups
-   wrap onto a further row instead of scrolling sideways: a scrolling bar
-   hides tools and cuts off every menu that hangs beneath it. The bar grows,
-   and the editor passes its real height on (see --editor-toolbar-height).
-   A new button in the bar moves both thresholds up: measure again. */
-@media (max-width: 1424px) {
-  .toolbar-mode-content,
-  .sketch-toolbar-ribbon {
-    flex-wrap: wrap;
-    height: auto;
-  }
-
-  .toolbar-mode-content .tool-group {
-    display: contents;
-  }
-}
-
 /* Die Kurzanleitung teilt sich die Karte mit der Kuerzelliste; nur die
    Aufzaehlung ist ihre eigene. */
 .guide-section ul {
@@ -13430,66 +13047,13 @@ html[data-theme="dark"] .theme-check {
   color: var(--primary);
 }
 
-/* Ein flaches Fenster - ein iPad quer, in Safari mit Adress-, Lesezeichen- und
-   Tableiste - laesst der Arbeitsflaeche kaum vierhundert Pixel. Die
-   Kameraleiste braucht aufgerecht rund 380 davon und lief deshalb unten aus dem
-   Bild. Hier rueckt sie hoeher und wird etwas kleiner; die Hoehe ist gemeint,
-   nicht die Breite, und genau daran hing es: Die einzige Regel dafuer war an
-   die Breite geknuepft und griff auf einem breiten, flachen Fenster nie. */
-@media (max-height: 780px) {
-  .view-cube {
-    transform: scale(0.8);
-    transform-origin: top left;
-  }
-
-  /* Der Wuerfel ist hier kleiner, also rueckt das Statusfenster mit - sonst
-     stuende es mit einer Handbreit Abstand daneben statt neben ihm. */
-  .editor-status {
-    top: calc(var(--editor-toolbar-height) + 18px);
-    left: 90px;
-  }
-
-  .camera-controls {
-    top: 96px;
-    transform: scale(0.88);
-    transform-origin: top left;
-    border-radius: 16px;
-    border-color: transparent;
-  }
-}
-
-/* Noch flacher, und Verkleinern hilft nicht mehr: Bei achtzig Prozent waeren
-   die Schaltflaechen 34 Pixel gross - auf einem Geraet, das mit dem Finger
-   bedient wird, zu klein. Stattdessen stellt sich die Leiste zweispaltig, dann
-   ist sie halb so hoch und die Flaechen bleiben, wie sie sind.
-
-   Gefuellt wird spaltenweise, damit Plus und Minus untereinander bleiben: Ein
-   Zoompaar, das diagonal auseinanderliegt, sucht man jedes Mal neu. Der
-   Einklapper bekommt seine eigene Zeile darueber - er gehoert zu keiner der
-   beiden Spalten, sondern zur ganzen Leiste.
-
-   Gemessen wird die Arbeitsflaeche, nicht das Fenster: Auf einem iPad quer
-   (1180 x 820) bricht die Werkzeugleiste oben zweizeilig um, die Flaeche ist
-   nur gut 500 Pixel hoch, und die einspaltige Leiste (120 + 460 Pixel) lief
-   unten aus dem Bild - samt dem Knopf, der eine eingeschaltete
-   Schnittansicht anzeigt. */
+/* In the two-column rail keep the zoom buttons next to each other. */
 @container workplane (max-height: 600px) {
-  .camera-controls {
+  .camera-controls:not(.collapsed) {
     display: grid;
     grid-template-columns: repeat(2, auto);
-    transform: none;
-    border-radius: 16px;
-    border-color: transparent;
   }
 
-  /* Gefuellt wird zeilenweise, und das Zoompaar rutscht hinter die
-     Ansichtsknoepfe: So beginnt es auf einer neuen Zeile und Plus und Minus
-     stehen nebeneinander statt ueber Eck.
-
-     Benannt statt gezaehlt: Ein nth-child sitzt nur so lange richtig, bis
-     zwischen den Knoepfen einer dazukommt - der Finger-Umschalter tat genau
-     das und trieb Plus und Minus ueber Eck. Er reiht sich hier hinter das
-     Paar ein, damit dessen Zeile gerade aufgeht. */
   .camera-controls > .camera-zoom-button,
   .camera-controls > .camera-touch-rotate {
     order: 1;
@@ -13501,6 +13065,13 @@ html[data-theme="dark"] .theme-check {
   .camera-controls > .corner-ruler-control-group,
   .camera-controls > .section-control-group {
     order: 2;
+  }
+}
+
+@media (max-height: 780px) {
+  .editor-status {
+    top: calc(var(--editor-toolbar-height) + 18px);
+    left: 90px;
   }
 }
 
@@ -14929,6 +14500,7 @@ html[data-theme="dark"] .history-view-slider .range-control input[type="range"]:
 }
 
 .desktop-update-modal {
+  position: fixed;
   z-index: 1001;
   align-items: center;
   justify-content: center;
@@ -14936,7 +14508,8 @@ html[data-theme="dark"] .history-view-slider .range-control input[type="range"]:
 }
 
 .desktop-update-card {
-  z-index: 1;
+  display: flex;
+  flex-direction: column;
   width: min(480px, calc(100vw - 32px));
   height: auto;
   max-height: min(560px, calc(100dvh - 32px));
@@ -14944,10 +14517,12 @@ html[data-theme="dark"] .history-view-slider .range-control input[type="range"]:
 
 .desktop-update-body {
   display: grid;
+  min-height: 0;
+  overflow-wrap: anywhere;
   gap: 16px;
   padding: 18px;
   overflow: auto;
-  color: var(--text);
+  color: var(--foreground);
   font-size: 14px;
   line-height: 1.45;
 }
@@ -14961,7 +14536,7 @@ html[data-theme="dark"] .history-view-slider .range-control input[type="range"]:
   align-items: flex-start;
   gap: 10px;
   padding: 12px;
-  background: var(--ui-gray-1);
+  background: var(--tile);
   border: 1px solid var(--border);
   border-radius: 6px;
   cursor: pointer;
@@ -14996,7 +14571,9 @@ html[data-theme="dark"] .history-view-slider .range-control input[type="range"]:
   display: grid;
   gap: 6px;
   padding: 12px;
-  color: var(--text);
+  color: var(--foreground);
+  max-height: 160px;
+  overflow-y: auto;
   background: color-mix(in srgb, var(--primary) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
   border-radius: 6px;
@@ -15004,6 +14581,7 @@ html[data-theme="dark"] .history-view-slider .range-control input[type="range"]:
 
 .desktop-update-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -15015,7 +14593,7 @@ html[data-theme="dark"] .history-view-slider .range-control input[type="range"]:
   gap: 6px;
   min-height: 34px;
   padding: 0 12px;
-  color: var(--text);
+  color: var(--foreground);
   font: inherit;
   font-weight: 600;
   background: transparent;
@@ -15026,8 +14604,8 @@ html[data-theme="dark"] .history-view-slider .range-control input[type="range"]:
 
 .desktop-update-actions button.primary {
   color: white;
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
 }
 
 .desktop-update-actions button:disabled {

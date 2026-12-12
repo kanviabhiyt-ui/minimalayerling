@@ -2,6 +2,7 @@
 
 import { Download, RefreshCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   checkForDesktopUpdate,
   desktopUpdatesAutoCheck,
@@ -98,7 +99,9 @@ export function DesktopUpdateControl({ version }: { version: string }) {
         <span>{state === "available" && update ? t("desktopUpdate.available", { version: update.version }) : t("desktopUpdate.check")}</span>
       </button>
 
-      {open ? (
+      {/* The editor footer is a fixed, shallow stacking context. Keep the
+          entire update dialog and its backdrop in the viewport instead. */}
+      {open ? createPortal(
         <div className="workspace-modal desktop-update-modal" role="dialog" aria-modal="true" aria-labelledby="desktop-update-title">
           <button className="workspace-modal-backdrop" aria-label={t("desktopUpdate.close")} onClick={() => setOpen(false)} />
           <section className="workspace-modal-card desktop-update-card">
@@ -142,7 +145,8 @@ export function DesktopUpdateControl({ version }: { version: string }) {
               </div>
             </div>
           </section>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );

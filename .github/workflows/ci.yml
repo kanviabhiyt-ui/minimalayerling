@@ -39,3 +39,8 @@ jobs:
 
       - name: Static export
         run: npm run export
+
+      - name: Verify compact editor after upstream changes
+        run: |
+          npx playwright-core install --with-deps chromium --only-shell
+          npm run verify:editor

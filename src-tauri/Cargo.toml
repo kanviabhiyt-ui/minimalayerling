@@ -1,6 +1,6 @@
 [package]
 name = "minimalayerling-desktop"
-version = "1.92.5"
+version = "1.92.7"
 description = "minimalayerling desktop application"
 authors = ["minimalayerling contributors"]
 edition = "2021"

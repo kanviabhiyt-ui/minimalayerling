@@ -191,16 +191,6 @@ function transform(css, indent = "") {
   return out;
 }
 
-/*
- * Deliberate differences from the dark theme, after the repeated rules: the
- * tool group tiles lose their faint group tint (on grey it read as brown under
- * the orange groups); the coloured group borders stay.
- */
-const EXTRAS = `:where(html${GRAPHITE}) .toolbar-section-tools,
-:where(html${GRAPHITE}) .toolbar-section .action-buttons {
-  background: var(--toolbar-tile);
-}`;
-
 export function graphiteThemeCss(sourceCss) {
   return [
     "/*",
@@ -211,13 +201,11 @@ export function graphiteThemeCss(sourceCss) {
     "",
     transform(sourceCss).join("\n\n"),
     "",
-    EXTRAS,
-    "",
   ].join("\n");
 }
 
 /** The style sheets the app loads, in the order layout.tsx imports them. */
-export const GRAPHITE_SOURCES = ["apps/web/src/app/globals.css", "apps/web/src/app/historyView.css", "apps/web/src/app/myShapes.css", "apps/web/src/app/viewCube.css"];
+export const GRAPHITE_SOURCES = ["apps/web/src/app/globals.css", "apps/web/src/app/historyView.css", "apps/web/src/app/myShapes.css", "apps/web/src/app/viewCube.css", "apps/web/src/app/minimalayerling.css"];
 export const GRAPHITE_TARGET = "apps/web/public/assets/theme/graphite-theme.css";
 
 /** The app's style sheets as one text, in the order they apply. */

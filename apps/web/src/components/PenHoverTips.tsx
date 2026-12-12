@@ -26,7 +26,7 @@ export function PenHoverTips() {
   const [tip, setTip] = useState<Tip | null>(null);
 
   useEffect(() => {
-    if (!isAppleTouchDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0)) return;
+    const penEnabled = isAppleTouchDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0);
     let current: HTMLElement | null = null;
     let timer: number | undefined;
     const hide = () => {
@@ -34,8 +34,17 @@ export function PenHoverTips() {
       current = null;
       setTip(null);
     };
+    // Mouse users already get native titles. Show the same shortcut when
+    // tabbing through the icon-only toolbar, without changing its height.
+    const focus = (event: FocusEvent) => {
+      const found = titled(event.target);
+      if (!found || !found.element.matches(".toolbar-mode-content button:focus-visible, .camera-controls button:focus-visible")) return;
+      hide();
+      const position = penTipPosition(found.element.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight });
+      setTip({ text: found.text, left: position.left, top: position.top });
+    };
     const move = (event: PointerEvent) => {
-      if (event.pointerType !== "pen" || event.buttons !== 0) return;
+      if (!penEnabled || event.pointerType !== "pen" || event.buttons !== 0) return;
       const found = titled(event.target);
       if (!found) {
         if (current) hide();
@@ -52,7 +61,10 @@ export function PenHoverTips() {
         setTip({ text, left: position.left, top: position.top });
       }, SHOW_DELAY_MS);
     };
-    window.addEventListener("pointermove", move, true);
+    window.addEventListener("focusin", focus, true);
+    window.addEventListener("focusout", hide, true);
+    window.addEventListener("resize", hide);
+    if (penEnabled) window.addEventListener("pointermove", move, true);
     window.addEventListener("pointerdown", hide, true);
     window.addEventListener("pointercancel", hide, true);
     window.addEventListener("keydown", hide, true);
@@ -61,6 +73,9 @@ export function PenHoverTips() {
     document.addEventListener("pointerleave", hide);
     return () => {
       window.clearTimeout(timer);
+      window.removeEventListener("focusin", focus, true);
+      window.removeEventListener("focusout", hide, true);
+      window.removeEventListener("resize", hide);
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerdown", hide, true);
       window.removeEventListener("pointercancel", hide, true);

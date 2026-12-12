@@ -1,4 +1,7 @@
 {
+  "build": {
+    "beforeBuildCommand": "npm run export && npm run verify:editor"
+  },
   "bundle": {
     "createUpdaterArtifacts": true
   }

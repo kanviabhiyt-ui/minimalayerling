@@ -6,8 +6,8 @@ export const WORKPLANE_LINE_ELEVATION = 0;
 export const WORKPLANE_MAJOR_GRID_INTERVAL = 5;
 export const DEFAULT_WORKPLANE_GRID_COLOR = "#c08a12";
 /** The light theme's work-area background and workplane surface, which can be changed in the settings. */
-export const DEFAULT_WORKPLANE_BACKGROUND = "#fbf8f0";
-export const DEFAULT_WORKPLANE_SURFACE_COLOR = "#fdf4dd";
+export const DEFAULT_WORKPLANE_BACKGROUND = "#f5f6f8";
+export const DEFAULT_WORKPLANE_SURFACE_COLOR = "#e8ecf1";
 /** The sketch view's background and grid colour in the light theme, which can be changed in the settings. */
 export const DEFAULT_SKETCH_BACKGROUND = "#fcfbf8";
 export const DEFAULT_SKETCH_GRID_COLOR = "#d9822b";
@@ -133,17 +133,17 @@ function baseWorkplaneGridPalette(theme: ResolvedAppTheme, configuredColor: stri
   }
   if (theme === "dark") {
     return {
-      minor: { color: "#6b5a2a", opacity: 0.5 },
-      major: { color: "#8f7526", opacity: 0.72 },
-      axis: { color: "#c9a23c", opacity: 0.92 },
-      border: { color: "#b08f2f", opacity: 0.88 },
+      minor: { color: "#55585c", opacity: 0.22 },
+      major: { color: "#676a6f", opacity: 0.32 },
+      axis: { color: "#92969b", opacity: 0.65 },
+      border: { color: "#7e8389", opacity: 0.6 },
     };
   }
   return {
-    minor: { color: "#e0c377", opacity: 0.55 },
-    major: { color: "#c08a12", opacity: 0.7 },
-    axis: { color: "#9c720c", opacity: 0.88 },
-    border: { color: "#b8830f", opacity: 0.9 },
+    minor: { color: "#d4d9df", opacity: 0.55 },
+    major: { color: "#a6afb9", opacity: 0.7 },
+    axis: { color: "#808b99", opacity: 0.88 },
+    border: { color: "#99a3af", opacity: 0.9 },
   };
 }
 
@@ -166,8 +166,8 @@ export function workplaneThemePalette(
   }
   return theme === "dark"
     ? {
-        sceneBackground: "#141210",
-        surface: { color: "#332b16", opacity: 0.9 },
+        sceneBackground: "#191919",
+        surface: { color: "#131313", opacity: 0.88 },
         grid: workplaneGridPalette("dark", configuredGridColor, "default", configuredMajorColor),
       }
     : {

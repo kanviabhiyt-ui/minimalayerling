@@ -13,7 +13,7 @@ function ToolbarVectorIcon({ className, children, ...props }: IconProps) {
       aria-hidden="true"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.2"
+      strokeWidth="2.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={["toolbar-vector-art-icon", className].filter(Boolean).join(" ")}
@@ -24,14 +24,12 @@ function ToolbarVectorIcon({ className, children, ...props }: IconProps) {
   );
 }
 
-const SOLID = { fill: "currentColor", opacity: 0.08, stroke: "none" } as const;
+const SOLID = { fill: "currentColor", opacity: 0.26, stroke: "none" } as const;
 
 export function ToolbarHomeIcon(props: IconProps) {
   return (
     <ToolbarVectorIcon {...props}>
-      <path d="M9 22 24 10l15 12v15a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2Z" {...SOLID} />
-      <path d="M9 22 24 10l15 12v15a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2Z" />
-      <path d="M20 39V28h8v11" />
+      <path d="M4 23 24 5l20 18-4 4-2-2v17H28V29h-8v13H10V25l-2 2Z" fill="currentColor" stroke="none" />
     </ToolbarVectorIcon>
   );
 }
@@ -201,9 +199,9 @@ export function ToolbarGroupIcon(props: IconProps) {
   return (
     <ToolbarVectorIcon {...props}>
       <rect x="7" y="7" width="34" height="34" rx="4" strokeDasharray="5 4" />
-      <rect x="13" y="13" width="10" height="10" rx="2" {...SOLID} />
+      <rect x="13" y="13" width="10" height="10" rx="2" fill="currentColor" />
       <rect x="13" y="13" width="10" height="10" rx="2" />
-      <rect x="25" y="25" width="10" height="10" rx="2" {...SOLID} />
+      <rect x="25" y="25" width="10" height="10" rx="2" fill="currentColor" />
       <rect x="25" y="25" width="10" height="10" rx="2" />
     </ToolbarVectorIcon>
   );
@@ -340,9 +338,7 @@ export function ToolbarSplitIcon(props: IconProps) {
 export function ToolbarChamferIcon(props: IconProps) {
   return (
     <ToolbarVectorIcon {...props}>
-      <path d="M10 38V18L22 8h16v30Z" {...SOLID} />
-      <path d="M10 38V18L22 8h16v30Z" />
-      <path d="M10 18 22 8" strokeWidth="4" />
+      <path d="M6 41V23L23 6h18v35Z" fill="currentColor" stroke="none" />
     </ToolbarVectorIcon>
   );
 }
@@ -350,9 +346,7 @@ export function ToolbarChamferIcon(props: IconProps) {
 export function ToolbarFilletIcon(props: IconProps) {
   return (
     <ToolbarVectorIcon {...props}>
-      <path d="M10 38V26C10 16 16 8 28 8h10v30Z" {...SOLID} />
-      <path d="M10 38V26C10 16 16 8 28 8h10v30Z" />
-      <path d="M10 26C10 16 17 8 28 8" strokeWidth="4" />
+      <path d="M6 41V29A23 23 0 0 1 29 6h12v9H29a14 14 0 0 0-14 14v12Z" fill="currentColor" stroke="none" />
     </ToolbarVectorIcon>
   );
 }
@@ -361,7 +355,7 @@ export function ToolbarFilletIcon(props: IconProps) {
 export function ToolbarHollowIcon(props: IconProps) {
   return (
     <ToolbarVectorIcon {...props}>
-      <path d="M8 10h7v23h18V10h7v30H8Z" {...SOLID} />
+      <path d="M8 10h7v23h18V10h7v30H8Z" fill="currentColor" />
       <path d="M8 10h7v23h18V10h7v30H8Z" />
     </ToolbarVectorIcon>
   );
